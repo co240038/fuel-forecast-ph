@@ -1,0 +1,202 @@
+"""Beta inference: train final direction model on all data, predict next week.
+
+Model: multinomial logistic regression over {hike, rollback, flat}.
+Magnitude = probability-weighted historical class mean (expected delta).
+Explanation = top standardized feature contributions from the linear model.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from features import build_features, direction_label  # noqa: E402
+
+CLASSES = ["hike", "rollback", "flat"]
+TARGETS = {"gasoline": "y_gasoline", "diesel": "y_diesel", "kerosene": "y_kerosene"}
+
+
+def _feature_cols(df: pd.DataFrame, target: str) -> list[str]:
+    others = {c for c in df.columns if c.startswith("y_")} - {target}
+    return [
+        c for c in df.columns
+        if c != "effective_date" and c != target
+        and not any(c == o or c.startswith(o + "_") for o in others)
+    ]
+
+
+def train_direction_model(df: pd.DataFrame, target: str):
+    """Return (pipeline, feat_cols, class_means, coef_df)."""
+    feat = _feature_cols(df, target)
+    X = df[feat].apply(pd.to_numeric, errors="coerce")
+    ycls = np.array([direction_label(v) for v in df[target]])
+    mask = ~(X.isna().any(axis=1) | pd.isna(df[target]))
+    X, ycls, yv = X[mask], ycls[mask], df.loc[mask, target].astype(float)
+
+    pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000, C=0.5))
+    pipe.fit(X, ycls)
+
+    means = {c: float(yv[ycls == c].mean()) if np.any(ycls == c) else 0.0 for c in CLASSES}
+
+    # explanation: |coef| x |z-score| summed across classes, signed by class prob
+    scaler, clf = pipe.named_steps["standardscaler"], pipe.named_steps["logisticregression"]
+    coef = clf.coef_  # (n_classes, n_feats), classes_ order may differ
+    class_order = list(clf.classes_)
+    return pipe, feat, means, coef, class_order, scaler
+
+
+def _driver_features_asof() -> dict[str, float]:
+    """Latest available driver values (Brent, USD/PHP) computed on ALL data —
+    not just what's known at the last panel date. This is what makes the
+    forecast use this week's market moves, not last Tuesday's."""
+    out: dict[str, float] = {}
+    raw = ROOT / "data" / "raw"
+    for fname, prefix, cols in [
+        ("eia_crude_daily.csv", "brent_usd_bbl", ["brent_usd_bbl"]),
+        ("bsp_usdphp_daily.csv", "usdphp", ["usdphp"]),
+    ]:
+        path = raw / fname
+        if not path.exists():
+            continue
+        d = pd.read_csv(path, parse_dates=["date"]).sort_values("date").set_index("date")
+        for col in cols:
+            s = d[col].astype(float)
+            vals = {
+                f"{col}_last": float(s.iloc[-1]),
+                f"{col}_ma4": float(s.rolling(4, min_periods=1).mean().iloc[-1]),
+                f"{col}_mom1w": float(s.pct_change(5).iloc[-1]),
+                f"{col}_vol4": float(s.pct_change().rolling(4, min_periods=2).std().iloc[-1]),
+            }
+            out.update(vals)
+    return out
+
+
+def _next_row_features(feat_df: pd.DataFrame, feat: list[str],
+                       next_date: pd.Timestamp) -> pd.Series:
+    """Feature vector for the UPCOMING adjustment: lagged targets from history,
+    drivers as-of the latest available data, calendar for next Tuesday."""
+    row = feat_df.iloc[-1][feat].copy()
+    # refresh driver columns with latest market data
+    for k, v in _driver_features_asof().items():
+        if k in row.index and pd.notna(v):
+            row[k] = v
+    # calendar for the forecast date
+    row["weekofyear"] = int(next_date.isocalendar().week)
+    row["month"] = int(next_date.month)
+    row["quarter"] = int(next_date.quarter)
+    row["is_q4"] = int(next_date.quarter == 4)
+    return row
+
+
+def predict_next(panel: pd.DataFrame) -> dict:
+    """Predict next Tuesday's adjustment for all fuels. Returns JSON-able dict."""
+    df = build_features(panel).sort_values("effective_date").reset_index(drop=True)
+    last = df.iloc[-1]
+    next_tue = last["effective_date"] + pd.Timedelta(
+        days=(1 - last["effective_date"].weekday()) % 7 or 7)
+    out = {"last_date": str(last["effective_date"].date()),
+           "forecast_date": str(next_tue.date()), "fuels": {}}
+    for fuel, target in TARGETS.items():
+        sub = df.dropna(subset=[target]).reset_index(drop=True)
+        if len(sub) < 60:
+            continue
+        try:
+            pipe, feat, means, coef, class_order, scaler = train_direction_model(sub, target)
+        except Exception as e:
+            out["fuels"][fuel] = {"error": str(e)}
+            continue
+        # use the freshest feature row (today's drivers), not last week's
+        x_row = _next_row_features(sub, feat, next_tue)
+        if x_row.isna().any():
+            out["fuels"][fuel] = {"error": "latest feature row incomplete"}
+            continue
+        X_last = x_row.to_frame().T
+        proba = pipe.predict_proba(X_last)[0]
+        classes = list(pipe.named_steps["logisticregression"].classes_)
+        pmap = dict(zip(classes, proba))
+        direction = max(pmap, key=pmap.get)
+        expected = float(sum(pmap.get(c, 0.0) * means.get(c, 0.0) for c in CLASSES))
+
+        # feature contributions: sum_c p_c * w_c[f] * z_f
+        # w_c = coef row for class c; binary LR stores one row for classes_[1],
+        # so classes_[0] gets the negated row.
+        z = scaler.transform(X_last[feat])[0]
+        n_cls = len(class_order)
+        weights = {}
+        if n_cls == 2:
+            weights[class_order[1]] = coef[0]
+            weights[class_order[0]] = -coef[0]
+        else:
+            for i, c in enumerate(class_order):
+                weights[c] = coef[i]
+        contrib = np.zeros(len(feat))
+        for c, w in weights.items():
+            contrib += pmap.get(c, 0.0) * w * z
+        top = np.argsort(-np.abs(contrib))[:5]
+        drivers = [
+            {"feature": feat[i], "contribution": round(float(contrib[i]), 3)}
+            for i in top if abs(contrib[i]) > 1e-6
+        ]
+        out["fuels"][fuel] = {
+            "direction": direction,
+            "direction_label": {"hike": "increase", "rollback": "decrease", "flat": "little/no change"}[direction],
+            "probabilities": {c: round(float(pmap.get(c, 0.0)), 3) for c in CLASSES},
+            "expected_delta_php_l": round(expected, 2),
+            "class_mean_deltas": {c: round(means[c], 2) for c in CLASSES},
+            "top_drivers": drivers,
+            "n_train_weeks": int(len(sub)),
+        }
+    return out
+
+
+PRED_LOG = ROOT / "data" / "processed" / "prediction_log.csv"
+
+
+def log_predictions(pred: dict) -> int:
+    """Append this forecast to prediction_log.csv (deduped per fuel+week).
+
+    Lets us grade the model after the actual adjustment is announced.
+    """
+    rows = []
+    fdate = pred.get("forecast_date") or pred.get("last_date")
+    for fuel, info in pred.get("fuels", {}).items():
+        if "direction" not in info:
+            continue
+        rows.append({
+            "forecast_date": fdate,
+            "logged_at": pd.Timestamp.now().isoformat(timespec="seconds"),
+            "fuel": fuel,
+            "direction": info["direction"],
+            "expected_delta": info["expected_delta_php_l"],
+            "p_hike": info["probabilities"].get("hike"),
+            "p_rollback": info["probabilities"].get("rollback"),
+            "p_flat": info["probabilities"].get("flat"),
+        })
+    if not rows:
+        return 0
+    new = pd.DataFrame(rows)
+    if PRED_LOG.exists():
+        old = pd.read_csv(PRED_LOG)
+        merged = pd.concat([old, new], ignore_index=True)
+        merged = merged.drop_duplicates(subset=["forecast_date", "fuel"], keep="last")
+    else:
+        merged = new
+    merged.to_csv(PRED_LOG, index=False)
+    return len(new)
+
+
+if __name__ == "__main__":
+    panel = pd.read_csv(ROOT / "data" / "processed" / "weekly_panel.csv",
+                        parse_dates=["effective_date"])
+    import json
+    p = predict_next(panel)
+    print(json.dumps(p, indent=2))
+    print("logged:", log_predictions(p))

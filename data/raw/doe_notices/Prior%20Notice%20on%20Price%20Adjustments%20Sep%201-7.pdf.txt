@@ -1,0 +1,25 @@
+Gasoline Diesel Kerosene
+City Oil 8:55 AM August 31 6:00 AM September 1 -0.32 -3.83 -3.84 
+Shell 9:41 AM August 31 6:00 AM September 1 -0.30 -3.80 -3.80 
+Petro Gazz 11:14 AM August 31 6:00 AM September 1 -0.32 -3.83 
+Seaoil 11:14 AM August 31 6:00 AM September 1 -0.32 -3.83 -3.84 
+Caltex 12:05 PM August 31 6:01 AM September 1 -0.30 -3.80 -3.80 
+Total 12:23 PM August 31 6:00 AM September 1 -0.32 -3.83 
+Petron 1:02 PM August 31 6:00 AM September 1 -0.30 -3.80 -3.80 
+Jetti 3:30 PM August 31 6:00 AM September 1 -0.40 -3.90 
+Unioil 3:52 PM August 31 6:00 AM September 1 -0.40 -3.90 
+Phoenix 4:24 PM August 31 6:00 AM September 1 -0.32 -3.83 
+PTT 5:42 PM August 31 6:00 AM September 1 -0.32 -3.83 
+Ecooil 7:00 PM August 31 6:00 AM September 1 -0.32 -3.83 
+Flying V 6:31 AM September 1 6:00 AM September 1 -0.32 -3.83 -3.84 
+Filpride 8:45 AM September 1 1:00 AM September 1 -0.32 -3.83 
+Clean Fuel 8:55 AM September 1 8:01 AM September 1 -0.40 -3.90 
+Summary of Prior Notice on Price Adjustments
+For the week September 1-7, 2026
+Oil Company
+Date & Time 
+Text Message 
+was received
+Date & Time of
+Effectivity
+Products

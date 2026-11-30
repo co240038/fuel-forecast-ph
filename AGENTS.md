@@ -1,0 +1,45 @@
+# Agent / contributor notes — fuel-forecast-ph
+
+Made by [@co240038](https://github.com/co240038).
+
+## Environment
+
+- **Use Python 3.12** — the system Python is 3.14 (msys64) which has no pandas/numpy wheels yet.
+- venv lives at `.venv312/` (created from `C:\Users\angel\AppData\Local\Programs\Python\Python312\python.exe`).
+- All commands below assume `.venv312/Scripts/python.exe` on Windows (or activate the venv).
+
+## Commands
+
+```bash
+.venv312/Scripts/python.exe -m pytest tests/ -q          # tests
+.venv312/Scripts/python.exe src/fetch_bsp_fx.py          # USD/PHP daily -> data/raw/
+.venv312/Scripts/python.exe src/fetch_worldbank.py       # Pink Sheet monthly
+.venv312/Scripts/python.exe src/fetch_doe.py             # DOE notices -> labels (caches PDFs as .txt)
+.venv312/Scripts/python.exe src/fetch_eia.py             # needs EIA_API_KEY in .env
+.venv312/Scripts/python.exe src/build_panel.py           # -> data/processed/weekly_panel.csv
+```
+
+## Known limitations / next steps
+
+- **DOE label history**: the current DOE site only exposes ~15 recent weekly
+  notice PDFs (no pagination). `fetch_doe.py` therefore yields ~15 weeks.
+  To backfill 2-3 years:
+  1. Re-run `fetch_doe.py` weekly to accumulate labels going forward, and/or
+  2. Scrape the Wayback Machine captures of the old DOE `price-watch` /
+     `price-adjustment-fuels` pages (old Joomla site, pre-2024 redesign) —
+     start from CDX API queries on `www.doe.gov.ph/downstream-oil/*` and
+     `www.doe.gov.ph/price-watch*`. Expect rate limiting; be polite.
+- **EIA key required** for Brent/WTI (`src/fetch_eia.py` exits without it).
+  Until then the panel has FX + commodities + labels only.
+- `src/features.py` is leakage-safe by construction; `tests/test_features.py`
+  enforces it. Phase-3 harness (baselines, walk-forward, DM test) not built yet.
+
+## Data quirks
+
+- `fetch_bsp_fx.py` parses the 'daily' sheet of `pesodollar.xlsx` — a wide
+  year-block matrix (day rows x month cols), '..' = missing.
+- `fetch_worldbank.py` uses `CMO-Historical-Data-Monthly.xlsx` directly
+  (the Pink Sheet landing page is HTML, not the file).
+- DOE PDFs: rows are per oil company; product deltas are positional after the
+  `Gasoline Diesel Kerosene` header. `extract_deltas` takes the per-position
+  mode across rows. Effective date prefers the body's "For the week ..." line.

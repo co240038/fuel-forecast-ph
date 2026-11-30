@@ -1,0 +1,114 @@
+"""Build the weekly panel: one row per DOE adjustment date + pre-adjustment drivers.
+
+LEAKAGE RULE: every driver value for week t is computed from data strictly
+BEFORE the adjustment effective date (rolling windows end the prior day).
+
+Inputs (data/raw/):
+  doe_adjustments.csv      date,effective_date,fuel,delta_php_l
+  eia_crude_daily.csv      date,brent_usd_bbl,wti_usd_bbl
+  bsp_usdphp_daily.csv     date,usdphp
+  wb_commodities_monthly.csv month,<series...>
+
+Output: data/processed/weekly_panel.csv
+"""
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "data" / "raw"
+PROC = ROOT / "data" / "processed"
+
+
+def load(name: str) -> pd.DataFrame:
+    path = RAW / name
+    if not path.exists():
+        print(f"  [skip] missing {path} — run the corresponding fetch script first")
+        return pd.DataFrame()
+    return pd.read_csv(path, parse_dates=True)
+
+
+def weekly_driver_features(daily: pd.DataFrame, date_col: str, val_cols: list[str]) -> pd.DataFrame:
+    """Aggregate daily series to weekly features as-of each adjustment date.
+
+    For each target date D, uses only rows with date < D (strictly before the
+    adjustment takes effect).
+    """
+    daily = daily.sort_values(date_col).set_index(date_col)
+    out = pd.DataFrame(index=daily.index)
+    for col in val_cols:
+        s = daily[col].astype(float)
+        out[f"{col}_last"] = s
+        out[f"{col}_ma4"] = s.rolling(4, min_periods=1).mean()
+        out[f"{col}_mom1w"] = s.pct_change(5)  # ~1 trading week momentum
+        out[f"{col}_vol4"] = s.pct_change().rolling(4, min_periods=2).std()
+    return out
+
+
+def asof_merge(features: pd.DataFrame, targets: pd.DataFrame) -> pd.DataFrame:
+    """For each adjustment row, take the latest feature row dated before it."""
+    feats = features.sort_index()
+    idx = feats.index.searchsorted(targets["effective_date"], side="left") - 1
+    valid = idx >= 0
+    merged = targets.loc[valid].copy()
+    merged = pd.concat(
+        [merged.reset_index(drop=True), feats.iloc[idx[valid]].reset_index(drop=True)],
+        axis=1,
+    )
+    return merged
+
+
+def main() -> None:
+    PROC.mkdir(parents=True, exist_ok=True)
+
+    doe = load("doe_adjustments.csv")
+    if doe.empty:
+        raise SystemExit("No DOE labels yet — run src/fetch_doe.py first.")
+    doe["effective_date"] = pd.to_datetime(doe["effective_date"])
+    doe = doe.rename(columns={"delta_php_l": "y_delta"})
+
+    # Pivot to wide: one row per date, gasoline_delta / diesel_delta / ...
+    wide = doe.pivot_table(index="effective_date", columns="fuel", values="y_delta", aggfunc="first")
+    wide.columns = [f"y_{c}" for c in wide.columns]
+    wide = wide.reset_index()
+
+    # --- crude drivers ---
+    eia = load("eia_crude_daily.csv")
+    if not eia.empty:
+        eia["date"] = pd.to_datetime(eia["date"])
+        eia_cols = [c for c in ["brent_usd_bbl", "wti_usd_bbl"] if c in eia.columns]
+        feats_eia = weekly_driver_features(eia, "date", eia_cols)
+        wide = asof_merge(feats_eia, wide)
+
+    # --- FX driver ---
+    fx = load("bsp_usdphp_daily.csv")
+    if not fx.empty:
+        fx["date"] = pd.to_datetime(fx["date"])
+        feats_fx = weekly_driver_features(fx, "date", ["usdphp"])
+        wide = asof_merge(feats_fx, wide)
+
+    # --- monthly commodities: merge_asof on month, then ffill weekly ---
+    wb = load("wb_commodities_monthly.csv")
+    if not wb.empty and "month" in wb.columns:
+        wb["month"] = pd.to_datetime(wb["month"], errors="coerce")
+        wb = wb.dropna(subset=["month"]).sort_values("month").set_index("month")
+        numeric = wb.select_dtypes(include=[np.number]).ffill()
+        wide = pd.merge_asof(
+            wide.sort_values("effective_date"),
+            numeric.add_prefix("wb_").rename_axis("month"),
+            left_on="effective_date",
+            right_index=True,
+            direction="backward",
+        ).sort_values("effective_date")
+        wb_cols = [c for c in wide.columns if c.startswith("wb_")]
+        wide[wb_cols] = wide[wb_cols].ffill()
+
+    wide = wide.sort_values("effective_date").reset_index(drop=True)
+    wide.to_csv(PROC / "weekly_panel.csv", index=False)
+    print(f"Wrote {PROC / 'weekly_panel.csv'}: {wide.shape}")
+    print(wide.head())
+
+
+if __name__ == "__main__":
+    main()

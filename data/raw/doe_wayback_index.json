@@ -1,0 +1,710 @@
+[
+ {
+  "ts": "20240114013643",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/%20priceadj_fuels_2023-aug-01-updated.pdf"
+ },
+ {
+  "ts": "20231214152313",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/%20priceadj_fuels_2023-dec-04-06.pdf"
+ },
+ {
+  "ts": "20231214152121",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/%20priceadj_fuels_2023-dec-11-13.pdf"
+ },
+ {
+  "ts": "20221220014359",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-apr-11-12.pdf"
+ },
+ {
+  "ts": "20221222051601",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-apr-18-19.pdf"
+ },
+ {
+  "ts": "20221221094838",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-apr-25-26.pdf"
+ },
+ {
+  "ts": "20221220014449",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-apr-4-5.pdf"
+ },
+ {
+  "ts": "20221221094347",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-aug-09.pdf"
+ },
+ {
+  "ts": "20221221094359",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-aug-16.pdf"
+ },
+ {
+  "ts": "20221221094345",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-aug-23.pdf"
+ },
+ {
+  "ts": "20221221094342",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-aug-29-30.pdf"
+ },
+ {
+  "ts": "20221222172842",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-dec-06.pdf"
+ },
+ {
+  "ts": "20221219020746",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-dec-13.pdf"
+ },
+ {
+  "ts": "20221219202227",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-feb-08.pdf"
+ },
+ {
+  "ts": "20221219202313",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-feb-15.pdf"
+ },
+ {
+  "ts": "20221219202225",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-feb-22.pdf"
+ },
+ {
+  "ts": "20220804093625",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jul-05_01.pdf"
+ },
+ {
+  "ts": "20220804084442",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jul-12.pdf"
+ },
+ {
+  "ts": "20221219085650",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jun-07.pdf"
+ },
+ {
+  "ts": "20221219085806",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jun-14.pdf"
+ },
+ {
+  "ts": "20221219085600",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jun-21.pdf"
+ },
+ {
+  "ts": "20221221121954",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-jun-28.pdf"
+ },
+ {
+  "ts": "20221219202319",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-mar-01.pdf"
+ },
+ {
+  "ts": "20221219230127",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-mar-08.pdf"
+ },
+ {
+  "ts": "20221220014404",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-mar-15.pdf"
+ },
+ {
+  "ts": "20221220014335",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-mar-22.pdf"
+ },
+ {
+  "ts": "20221220014326",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-mar-28-29.pdf"
+ },
+ {
+  "ts": "20221221155416",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-may-02-03.pdf"
+ },
+ {
+  "ts": "20221222161510",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-may-17.pdf"
+ },
+ {
+  "ts": "20221219085552",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-may-24.pdf"
+ },
+ {
+  "ts": "20221219085814",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-may-31_01.pdf"
+ },
+ {
+  "ts": "20221222222337",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-nov-01.pdf"
+ },
+ {
+  "ts": "20221222222249",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-nov-08.pdf"
+ },
+ {
+  "ts": "20221222201936",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-nov-15_0.pdf"
+ },
+ {
+  "ts": "20221218171502",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-nov-22.pdf"
+ },
+ {
+  "ts": "20221221112455",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-nov-29.pdf"
+ },
+ {
+  "ts": "20221221173225",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-oct-04.pdf"
+ },
+ {
+  "ts": "20221223024306",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-oct-11.pdf"
+ },
+ {
+  "ts": "20221222222231",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-oct-18.pdf"
+ },
+ {
+  "ts": "20221222222340",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-oct-25.pdf"
+ },
+ {
+  "ts": "20221221173150",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-sep-06.pdf"
+ },
+ {
+  "ts": "20221221231250",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-sep-13.pdf"
+ },
+ {
+  "ts": "20221221173229",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-sep-20.pdf"
+ },
+ {
+  "ts": "20221221173155",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-sep-27.pdf"
+ },
+ {
+  "ts": "20230417162137",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-04.pdf"
+ },
+ {
+  "ts": "20230417162358",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-11.pdf"
+ },
+ {
+  "ts": "20230420153508",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-18.pdf"
+ },
+ {
+  "ts": "20230426163701",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-18_0.pdf"
+ },
+ {
+  "ts": "20230425155925",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-25.pdf"
+ },
+ {
+  "ts": "20231222032006",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-dec-18-20.pdf"
+ },
+ {
+  "ts": "20240105092841",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-dec-25-30.pdf"
+ },
+ {
+  "ts": "20230121153424",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-02-03_0.pdf"
+ },
+ {
+  "ts": "20230121153311",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-17.pdf"
+ },
+ {
+  "ts": "20230127053855",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-24.pdf"
+ },
+ {
+  "ts": "20230703033449",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jun-06.pdf"
+ },
+ {
+  "ts": "20230703033403",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jun-13.pdf"
+ },
+ {
+  "ts": "20230703033355",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jun-20.pdf"
+ },
+ {
+  "ts": "20230703033405",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jun-27.pdf"
+ },
+ {
+  "ts": "20230417162019",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-mar-14.pdf"
+ },
+ {
+  "ts": "20230417164516",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-mar-21.pdf"
+ },
+ {
+  "ts": "20230417162235",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-mar-28.pdf"
+ },
+ {
+  "ts": "20230508151601",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-may-02.pdf"
+ },
+ {
+  "ts": "20230703033450",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-may-30_0.pdf"
+ },
+ {
+  "ts": "20231204181417",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-06-08.pdf"
+ },
+ {
+  "ts": "20231210135512",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-13-15.pdf"
+ },
+ {
+  "ts": "20231214152320",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-27-dec-06.pdf"
+ },
+ {
+  "ts": "20231020071034",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-oct-16-17-updated.pdf"
+ },
+ {
+  "ts": "20231016102437",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-sep-11-12.pdf"
+ },
+ {
+  "ts": "20231016102414",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-sep-18-19.pdf"
+ },
+ {
+  "ts": "20231016164523",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-sep-25-26.pdf"
+ },
+ {
+  "ts": "20240406182445",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-1-2.pdf"
+ },
+ {
+  "ts": "20240423235306",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-15-19.pdf"
+ },
+ {
+  "ts": "20240423235303",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-22-23.pdf"
+ },
+ {
+  "ts": "20240508083942",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-22-26.pdf"
+ },
+ {
+  "ts": "20240509233531",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-29-30.pdf"
+ },
+ {
+  "ts": "20240414060227",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-8-11.pdf"
+ },
+ {
+  "ts": "20240423235246",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-apr-8-15.pdf"
+ },
+ {
+  "ts": "20240303031800",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-feb-12-15.pdf"
+ },
+ {
+  "ts": "20240208204834",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-feb-5-7.pdf"
+ },
+ {
+  "ts": "20240117223148",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jan-15-16.pdf"
+ },
+ {
+  "ts": "20240125075024",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jan-22-24.pdf"
+ },
+ {
+  "ts": "20240112180859",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jan-8-11.pdf"
+ },
+ {
+  "ts": "20240322112804",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-11-18.pdf"
+ },
+ {
+  "ts": "20240322112749",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-18-19.pdf"
+ },
+ {
+  "ts": "20240328073639",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-18-25.pdf"
+ },
+ {
+  "ts": "20240328080012",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-25-26.pdf"
+ },
+ {
+  "ts": "20240402232500",
+  "url": "http://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-25-apr-2.pdf"
+ },
+ {
+  "ts": "20240809141910",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-aug-08-updated.pdf"
+ },
+ {
+  "ts": "20240809053650",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-aug-22.pdf"
+ },
+ {
+  "ts": "20240808064852",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-aug-29.pdf"
+ },
+ {
+  "ts": "20240809122720",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-feb-21.pdf"
+ },
+ {
+  "ts": "20240809043000",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-feb-28.pdf"
+ },
+ {
+  "ts": "20240921030916",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-24_0.pdf"
+ },
+ {
+  "ts": "20240808094309",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-04.pdf"
+ },
+ {
+  "ts": "20240614215848",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-25-updated.pdf"
+ },
+ {
+  "ts": "20240809122948",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-mar-07.pdf"
+ },
+ {
+  "ts": "20240803193150",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-may-09.pdf"
+ },
+ {
+  "ts": "20240803185925",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-may-16_0.pdf"
+ },
+ {
+  "ts": "20240803204938",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-may-23.pdf"
+ },
+ {
+  "ts": "20240526021335",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-oct-23-24.pdf"
+ },
+ {
+  "ts": "20240808091907",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-sep-04-05.pdf"
+ },
+ {
+  "ts": "20241003200705",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-aug-12-22_0.pdf"
+ },
+ {
+  "ts": "20241003192150",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-aug-19-22.pdf"
+ },
+ {
+  "ts": "20241010181211",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-aug-26-sep-4.pdf"
+ },
+ {
+  "ts": "20240920075544",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-aug-5-6.pdf"
+ },
+ {
+  "ts": "20250413102800",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-dec-16-2025-jan-3.pdf"
+ },
+ {
+  "ts": "20250217145037",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-dec-23-2025-jan-3.pdf"
+ },
+ {
+  "ts": "20250415043829",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-dec-23-24.pdf"
+ },
+ {
+  "ts": "20250217151037",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-dec-30-2025-jan-3.pdf"
+ },
+ {
+  "ts": "20250414020751",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-dec-9-10.pdf"
+ },
+ {
+  "ts": "20250423111918",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-1-2.pdf"
+ },
+ {
+  "ts": "20240920061626",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-15-17.pdf"
+ },
+ {
+  "ts": "20240920081756",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-22-23.pdf"
+ },
+ {
+  "ts": "20240920064408",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-22-28.pdf"
+ },
+ {
+  "ts": "20240920072016",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-25-aug-02.pdf"
+ },
+ {
+  "ts": "20250414132619",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jul-8-9.pdf"
+ },
+ {
+  "ts": "20250424155520",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jun-17-18.pdf"
+ },
+ {
+  "ts": "20250424154840",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jun-24-25.pdf"
+ },
+ {
+  "ts": "20250414070846",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jun-24-27.pdf"
+ },
+ {
+  "ts": "20241003204356",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-may-13-15.pdf"
+ },
+ {
+  "ts": "20241003204936",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-may-20-22.pdf"
+ },
+ {
+  "ts": "20241003191902",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-may-27-30.pdf"
+ },
+ {
+  "ts": "20241003201551",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-may-6-7.pdf"
+ },
+ {
+  "ts": "20250116140446",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-nov-11-15.pdf"
+ },
+ {
+  "ts": "20250116154639",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-nov-18-21.pdf"
+ },
+ {
+  "ts": "20250116153448",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-nov-4-6.pdf"
+ },
+ {
+  "ts": "20250413191446",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-oct-14-16.pdf"
+ },
+ {
+  "ts": "20250117044152",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-oct-21-23_0.pdf"
+ },
+ {
+  "ts": "20250116160344",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-oct-28-29.pdf"
+ },
+ {
+  "ts": "20250413195642",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-oct-7-9.pdf"
+ },
+ {
+  "ts": "20250423110750",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-sep-16-19.pdf"
+ },
+ {
+  "ts": "20241003194147",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-sep-2-4.pdf"
+ },
+ {
+  "ts": "20250420222407",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-sep-23-26.pdf"
+ },
+ {
+  "ts": "20241003194109",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-sep-9-11.pdf"
+ },
+ {
+  "ts": "20250317113735",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb-10-12.pdf"
+ },
+ {
+  "ts": "20250413222704",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb-17-24.pdf"
+ },
+ {
+  "ts": "20250422153546",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb-24-25.pdf"
+ },
+ {
+  "ts": "20250317102830",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb-3-12.pdf"
+ },
+ {
+  "ts": "20250317111312",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb13-28.pdf"
+ },
+ {
+  "ts": "20250420162059",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-feb3-4.pdf"
+ },
+ {
+  "ts": "20250413232559",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan-13-14.pdf"
+ },
+ {
+  "ts": "20250414080448",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan-20-21.pdf"
+ },
+ {
+  "ts": "20250217150357",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan-6-7.pdf"
+ },
+ {
+  "ts": "20250317122441",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan20-28.pdf"
+ },
+ {
+  "ts": "20250420164129",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan27-feb-5.pdf"
+ },
+ {
+  "ts": "20250317122030",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-jan6-28.pdf"
+ },
+ {
+  "ts": "20250413225440",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-mar-10-17.pdf"
+ },
+ {
+  "ts": "20250414014654",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-mar-17-25.pdf"
+ },
+ {
+  "ts": "20250413180859",
+  "url": "https://doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2025-mar-3-17.pdf"
+ },
+ {
+  "ts": "20231015173101",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/%20priceadj_fuels_2023-oct-02-03.pdf"
+ },
+ {
+  "ts": "20230121153306",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-dec-20.pdf"
+ },
+ {
+  "ts": "20230121153358",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2022-dec-26-28.pdf"
+ },
+ {
+  "ts": "20230425155753",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-04_0.pdf"
+ },
+ {
+  "ts": "20230425155448",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-apr-11_0.pdf"
+ },
+ {
+  "ts": "20240115225448",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-aug-15-updated.pdf"
+ },
+ {
+  "ts": "20231219184902",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-dec-04-05.pdf"
+ },
+ {
+  "ts": "20231229063234",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-dec-11-19.pdf"
+ },
+ {
+  "ts": "20240105092805",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-01-04.pdf"
+ },
+ {
+  "ts": "20230121153411",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jan-10.pdf"
+ },
+ {
+  "ts": "20230806132611",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-03-08.pdf"
+ },
+ {
+  "ts": "20230806111139",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-10-11.pdf"
+ },
+ {
+  "ts": "20230806112530",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-10-13.pdf"
+ },
+ {
+  "ts": "20230806111218",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-18.pdf"
+ },
+ {
+  "ts": "20230806111111",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-jul-25.pdf"
+ },
+ {
+  "ts": "20240221174605",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-06-07.pdf"
+ },
+ {
+  "ts": "20231125080212",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-20-21.pdf"
+ },
+ {
+  "ts": "20231203180257",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-20-23.pdf"
+ },
+ {
+  "ts": "20231208161159",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-nov-27-28.pdf"
+ },
+ {
+  "ts": "20231016095033",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-oct-09-10.pdf"
+ },
+ {
+  "ts": "20240221183402",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-oct-30-nov-06.pdf"
+ },
+ {
+  "ts": "20231128141311",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2023-sep-04-06.pdf"
+ },
+ {
+  "ts": "20240214174914",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-feb-12-14.pdf"
+ },
+ {
+  "ts": "20240224195345",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-feb-19-22.pdf"
+ },
+ {
+  "ts": "20240314214503",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-feb-26-29.pdf"
+ },
+ {
+  "ts": "20240204001337",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jan-22-27.pdf"
+ },
+ {
+  "ts": "20240204002831",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-jan-29-31.pdf"
+ },
+ {
+  "ts": "20240313151607",
+  "url": "https://www.doe.gov.ph/sites/default/files/pdf/price_watch/priceadj_fuels_2024-mar-11-12.pdf"
+ }
+]
