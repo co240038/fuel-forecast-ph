@@ -48,7 +48,12 @@ PRICE_WORDS = re.compile(r"rollback|roll back|price adjustment|fuel price|"
 def discover_rss(days_query: str = "") -> list[dict]:
     """Return [{title, pubDate, gn_url}] for recent DOE articles via Google News."""
     q = GN_RSS + days_query
-    r = requests.get(q, timeout=30, headers=UA)
+    r = None
+    for attempt in range(3):
+        r = requests.get(q, timeout=30, headers=UA)
+        if r.status_code != 429:
+            break
+        time.sleep(20 * (attempt + 1))
     r.raise_for_status()
     out = []
     for item in re.findall(r"<item>(.*?)</item>", r.text, re.S):
