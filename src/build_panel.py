@@ -36,13 +36,16 @@ def weekly_driver_features(daily: pd.DataFrame, date_col: str, val_cols: list[st
     adjustment takes effect).
     """
     daily = daily.sort_values(date_col).set_index(date_col)
+    # window params shared with features.driver_stats (predict.py) — keep in sync
+    from features import DRIVER_MA_WINDOW, DRIVER_MOM_PERIODS, DRIVER_VOL_WINDOW
     out = pd.DataFrame(index=daily.index)
     for col in val_cols:
         s = daily[col].astype(float)
         out[f"{col}_last"] = s
-        out[f"{col}_ma4"] = s.rolling(4, min_periods=1).mean()
-        out[f"{col}_mom1w"] = s.pct_change(5)  # ~1 trading week momentum
-        out[f"{col}_vol4"] = s.pct_change().rolling(4, min_periods=2).std()
+        out[f"{col}_ma4"] = s.rolling(DRIVER_MA_WINDOW, min_periods=1).mean()
+        out[f"{col}_mom1w"] = s.pct_change(DRIVER_MOM_PERIODS)
+        out[f"{col}_vol4"] = (s.pct_change()
+                              .rolling(DRIVER_VOL_WINDOW, min_periods=2).std())
     return out
 
 
@@ -89,18 +92,22 @@ def main() -> None:
         wide = asof_merge(feats_fx, wide)
 
     # --- monthly commodities: merge_asof on month, then ffill weekly ---
+    # LEAKAGE FIX: a monthly average for month M includes prices from all of M,
+    # including days after an early-month adjustment — and the Pink Sheet for M
+    # isn't published until mid-M+1 anyway. Always use the PREVIOUS month's value.
     wb = load("wb_commodities_monthly.csv")
     if not wb.empty and "month" in wb.columns:
         wb["month"] = pd.to_datetime(wb["month"], errors="coerce")
         wb = wb.dropna(subset=["month"]).sort_values("month").set_index("month")
         numeric = wb.select_dtypes(include=[np.number]).ffill()
+        wide["_wb_key"] = (wide["effective_date"].dt.to_period("M") - 1).dt.start_time
         wide = pd.merge_asof(
-            wide.sort_values("effective_date"),
+            wide.sort_values("_wb_key"),
             numeric.add_prefix("wb_").rename_axis("month"),
-            left_on="effective_date",
+            left_on="_wb_key",
             right_index=True,
             direction="backward",
-        ).sort_values("effective_date")
+        ).drop(columns="_wb_key").sort_values("effective_date")
         wb_cols = [c for c in wide.columns if c.startswith("wb_")]
         wide[wb_cols] = wide[wb_cols].ffill()
 

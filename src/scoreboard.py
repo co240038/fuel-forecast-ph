@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from features import direction_label
+
 ROOT = Path(__file__).resolve().parents[1]
 PRED_LOG = ROOT / "data" / "processed" / "prediction_log.csv"
 MARKET = ROOT / "data" / "raw" / "market_estimates.csv"
@@ -21,11 +23,7 @@ ACTUALS = ROOT / "data" / "raw" / "doe_adjustments.csv"
 
 
 def direction(delta: float, eps: float = 0.05) -> str:
-    if delta > eps:
-        return "hike"
-    if delta < -eps:
-        return "rollback"
-    return "flat"
+    return direction_label(delta, flat_eps=eps)
 
 
 def scorecard() -> pd.DataFrame:

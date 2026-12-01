@@ -205,8 +205,7 @@ def main() -> int:
         title_desc = it["title"] + " " + it["desc"]
         if SKIP.search(title_desc) or not FUEL_RE.search(title_desc):
             continue
-        if not any(o in it["link"] for o in PH_OUTLETS):
-            pass  # apiclick hides outlet; resolve anyway, check after
+        # apiclick links hide the outlet — resolve first, filter on real URL below
         cand.append(it)
     print(f"{len(items)} RSS items, {len(cand)} fuel-related candidates")
 

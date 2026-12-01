@@ -254,7 +254,6 @@ FEATURE_LABELS = {
     "month": ("Calendar", "month"),
     "quarter": ("Calendar", "quarter"),
     "is_q4": ("Calendar", "Q4 flag"),
-    "opec_near": ("OPEC", "meeting window"),
 }
 
 

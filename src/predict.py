@@ -18,7 +18,7 @@ from sklearn.preprocessing import StandardScaler
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from features import build_features, direction_label  # noqa: E402
+from features import build_features, direction_label, driver_stats  # noqa: E402
 
 CLASSES = ["hike", "rollback", "flat"]
 TARGETS = {"gasoline": "y_gasoline", "diesel": "y_diesel", "kerosene": "y_kerosene"}
@@ -50,7 +50,11 @@ def train_direction_model(df: pd.DataFrame, target: str):
     weights = 0.5 ** (age_weeks / 52.0)
     pipe.fit(X, ycls, logisticregression__sample_weight=weights)
 
-    means = {c: float(yv[ycls == c].mean()) if np.any(ycls == c) else 0.0 for c in CLASSES}
+    means = {
+        c: (float(np.average(yv[ycls == c], weights=weights[ycls == c].to_numpy()))
+            if np.any(ycls == c) else 0.0)
+        for c in CLASSES
+    }
 
     # explanation: |coef| x |z-score| summed across classes, signed by class prob
     scaler, clf = pipe.named_steps["standardscaler"], pipe.named_steps["logisticregression"]
@@ -73,23 +77,23 @@ def _driver_features_asof() -> dict[str, float]:
         if not path.exists():
             continue
         d = pd.read_csv(path, parse_dates=["date"]).sort_values("date").set_index("date")
+        if d.empty:
+            continue
         for col in cols:
-            s = d[col].astype(float)
-            vals = {
-                f"{col}_last": float(s.iloc[-1]),
-                f"{col}_ma4": float(s.rolling(4, min_periods=1).mean().iloc[-1]),
-                f"{col}_mom1w": float(s.pct_change(5).iloc[-1]),
-                f"{col}_vol4": float(s.pct_change().rolling(4, min_periods=2).std().iloc[-1]),
-            }
-            out.update(vals)
+            if col in d.columns:
+                out.update(driver_stats(d[col], col))
     return out
 
 
 def _next_row_features(feat_df: pd.DataFrame, feat: list[str],
                        next_date: pd.Timestamp) -> pd.Series:
-    """Feature vector for the UPCOMING adjustment: lagged targets from history,
-    drivers as-of the latest available data, calendar for next Tuesday."""
+    """Feature vector for the UPCOMING adjustment: the synthetic last row
+    (effective_date = next_date, targets NaN) so lag/rolling target features
+    already include the newest actual adjustment. Driver columns the dummy
+    row lacks are backfilled from the previous real row, then refreshed with
+    the latest market data."""
     row = feat_df.iloc[-1][feat].copy()
+    row = row.fillna(feat_df.iloc[-2][feat])
     # refresh driver columns with latest market data
     for k, v in _driver_features_asof().items():
         if k in row.index and pd.notna(v):
@@ -104,11 +108,16 @@ def _next_row_features(feat_df: pd.DataFrame, feat: list[str],
 
 def predict_next(panel: pd.DataFrame) -> dict:
     """Predict next Tuesday's adjustment for all fuels. Returns JSON-able dict."""
-    df = build_features(panel).sort_values("effective_date").reset_index(drop=True)
-    last = df.iloc[-1]
-    next_tue = last["effective_date"] + pd.Timedelta(
-        days=(1 - last["effective_date"].weekday()) % 7 or 7)
-    out = {"last_date": str(last["effective_date"].date()),
+    last_date = pd.Timestamp(panel["effective_date"].max())
+    next_tue = last_date + pd.Timedelta(
+        days=(1 - last_date.weekday()) % 7 or 7)
+    # append an empty row for next_tue BEFORE feature engineering so lagged
+    # and rolling target features roll forward to include the newest actual —
+    # otherwise the forecast uses week-old adjustment lags
+    ext = panel.copy()
+    ext.loc[len(ext)] = {"effective_date": next_tue}
+    df = build_features(ext).sort_values("effective_date").reset_index(drop=True)
+    out = {"last_date": str(last_date.date()),
            "forecast_date": str(next_tue.date()), "fuels": {}}
     for fuel, target in TARGETS.items():
         sub = df.dropna(subset=[target]).reset_index(drop=True)
@@ -119,8 +128,8 @@ def predict_next(panel: pd.DataFrame) -> dict:
         except Exception as e:
             out["fuels"][fuel] = {"error": str(e)}
             continue
-        # use the freshest feature row (today's drivers), not last week's
-        x_row = _next_row_features(sub, feat, next_tue)
+        # feature row for next_tue: lag/roll targets include the newest actual
+        x_row = _next_row_features(df, feat, next_tue)
         if x_row.isna().any():
             out["fuels"][fuel] = {"error": "latest feature row incomplete"}
             continue

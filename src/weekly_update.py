@@ -19,6 +19,7 @@ STEPS = [
     ["src/fetch_market.py"],
     ["src/fetch_bsp_fx.py"],
     ["src/fetch_eia.py"],
+    ["src/fetch_worldbank.py"],
     ["src/build_panel.py"],
 ]
 

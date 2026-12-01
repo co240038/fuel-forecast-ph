@@ -40,14 +40,23 @@ def add_rolling_target_stats(df: pd.DataFrame, target_cols: list[str], windows: 
     return out
 
 
-def opec_dummy(df: pd.DataFrame, date_col: str = "effective_date") -> pd.Series:
-    """Placeholder OPEC-meeting flag.
+def driver_stats(s: pd.Series, prefix: str) -> dict[str, float]:
+    """Latest-value stats for a daily driver series — shared by build_panel
+    (vectorized version) and predict (as-of-latest version) so the windows
+    can never drift apart."""
+    s = s.astype(float).sort_index()
+    return {
+        f"{prefix}_last": float(s.iloc[-1]),
+        f"{prefix}_ma4": float(s.rolling(4, min_periods=1).mean().iloc[-1]),
+        f"{prefix}_mom1w": float(s.pct_change(5).iloc[-1]),
+        f"{prefix}_vol4": float(s.pct_change().rolling(4, min_periods=2).std().iloc[-1]),
+    }
 
-    Real implementation: maintain a list of OPEC/JMMC meeting dates and mark
-    adjustment weeks within +/-2 weeks of a meeting. Meetings are scheduled
-    publicly well in advance, so this introduces no lookahead.
-    """
-    return pd.Series(0, index=df.index, name="opec_near")
+
+# window parameters mirrored in build_panel.weekly_driver_features
+DRIVER_MA_WINDOW = 4
+DRIVER_MOM_PERIODS = 5
+DRIVER_VOL_WINDOW = 4
 
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
@@ -56,7 +65,6 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
     out = add_calendar_features(df)
     out = add_lagged_targets(out, target_cols)
     out = add_rolling_target_stats(out, target_cols)
-    out["opec_near"] = opec_dummy(out)
     return out
 
 
