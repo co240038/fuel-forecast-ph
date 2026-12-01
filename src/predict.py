@@ -42,7 +42,13 @@ def train_direction_model(df: pd.DataFrame, target: str):
     X, ycls, yv = X[mask], ycls[mask], df.loc[mask, target].astype(float)
 
     pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000, C=0.5))
-    pipe.fit(X, ycls)
+    # recency weighting: exponential decay, ~52-week half-life, so the model
+    # adapts to regime shifts (e.g. EO 110 crisis) instead of treating 2022
+    # data as equally informative
+    dates = pd.to_datetime(df.loc[mask, "effective_date"])
+    age_weeks = (dates.max() - dates).dt.days / 7.0
+    weights = 0.5 ** (age_weeks / 52.0)
+    pipe.fit(X, ycls, logisticregression__sample_weight=weights)
 
     means = {c: float(yv[ycls == c].mean()) if np.any(ycls == c) else 0.0 for c in CLASSES}
 

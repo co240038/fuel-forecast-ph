@@ -24,14 +24,19 @@ STEPS = [
 
 
 def main() -> int:
+    failed = []
     for args in STEPS:
         print(f"\n=== {' '.join(args)} ===")
         rc = subprocess.call([str(PY), *args], cwd=ROOT)
         if rc != 0:
             print(f"step failed ({rc}): {args}", file=sys.stderr)
-            return rc
+            failed.append(" ".join(args))
+    if failed:
+        print(f"\nweekly_update finished with failures: {failed}", file=sys.stderr)
+        # still rebuild the panel below if build_panel itself succeeded;
+        # a nonzero rc here only matters if the LAST step (build_panel) failed
     print("\nweekly_update complete")
-    return 0
+    return 0 if "src/build_panel.py" not in failed else 1
 
 
 if __name__ == "__main__":
