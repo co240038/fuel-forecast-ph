@@ -33,8 +33,20 @@ def _feature_cols(df: pd.DataFrame, target: str) -> list[str]:
     ]
 
 
-def train_direction_model(df: pd.DataFrame, target: str):
-    """Return (pipeline, feat_cols, class_means, coef_df)."""
+HALF_LIFE_CANDIDATES = [13.0, 26.0, 52.0, 104.0, np.inf]  # weeks; inf ≈ no decay
+
+
+def _recency_weights(dates: pd.Series, half_life: float) -> pd.Series:
+    """Exponential decay weights; half_life in weeks (1e9 = uniform)."""
+    age_weeks = (dates.max() - dates).dt.days / 7.0
+    if not np.isfinite(half_life):
+        return pd.Series(1.0, index=dates.index)
+    return 0.5 ** (age_weeks / half_life)
+
+
+def train_direction_model(df: pd.DataFrame, target: str,
+                          half_life: float = 52.0):
+    """Return (pipeline, feat_cols, class_means, coef, class_order, scaler)."""
     feat = _feature_cols(df, target)
     X = df[feat].apply(pd.to_numeric, errors="coerce")
     ycls = np.array([direction_label(v) for v in df[target]])
@@ -42,12 +54,11 @@ def train_direction_model(df: pd.DataFrame, target: str):
     X, ycls, yv = X[mask], ycls[mask], df.loc[mask, target].astype(float)
 
     pipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=3000, C=0.5))
-    # recency weighting: exponential decay, ~52-week half-life, so the model
-    # adapts to regime shifts (e.g. EO 110 crisis) instead of treating 2022
-    # data as equally informative
+    # recency weighting: exponential decay so the model adapts to regime
+    # shifts (e.g. EO 110 crisis) instead of treating old data as equally
+    # informative. half_life is tuned per fuel by tune_half_life().
     dates = pd.to_datetime(df.loc[mask, "effective_date"])
-    age_weeks = (dates.max() - dates).dt.days / 7.0
-    weights = 0.5 ** (age_weeks / 52.0)
+    weights = _recency_weights(dates, half_life)
     pipe.fit(X, ycls, logisticregression__sample_weight=weights)
 
     means = {
@@ -61,6 +72,52 @@ def train_direction_model(df: pd.DataFrame, target: str):
     coef = clf.coef_  # (n_classes, n_feats), classes_ order may differ
     class_order = list(clf.classes_)
     return pipe, feat, means, coef, class_order, scaler
+
+
+_TUNE_CACHE: dict = {}
+
+
+def tune_half_life(sub: pd.DataFrame, target: str) -> tuple[float, float]:
+    """Pick the recency half-life (weeks) with the best walk-forward direction
+    accuracy on the most recent ~52 weeks of `sub`. Returns (half_life, acc).
+
+    This is what lets the model 'reweight itself': each fuel independently
+    chooses how fast old data decays based only on its own past performance.
+    """
+    key = (target, len(sub), str(sub["effective_date"].iloc[-1]))
+    if key in _TUNE_CACHE:
+        return _TUNE_CACHE[key]
+    feat = _feature_cols(sub, target)
+    n = len(sub)
+    val_start = max(60, n - 52)
+    origins = list(range(val_start, n, 4))
+    if len(origins) < 4:
+        _TUNE_CACHE[key] = (52.0, float("nan"))
+        return _TUNE_CACHE[key]
+    best_hl, best_acc = 52.0, -1.0
+    for hl in HALF_LIFE_CANDIDATES:
+        correct = total = 0
+        for i in origins:
+            tr, te = sub.iloc[:i], sub.iloc[i:i + 1]
+            if pd.isna(te[target].iloc[0]):
+                continue
+            try:
+                pipe, fcols, *_ = train_direction_model(tr, target, half_life=hl)
+                Xte = te[fcols].apply(pd.to_numeric, errors="coerce")
+                if Xte.isna().any(axis=1).iloc[0]:
+                    continue
+                if pipe.predict(Xte)[0] == direction_label(te[target].iloc[0]):
+                    correct += 1
+                total += 1
+            except Exception:
+                continue
+        acc = correct / total if total else 0.0
+        # ties -> prefer the longer half-life (simpler, lower variance);
+        # 1e9 (uniform) is the largest candidate so it wins ties naturally
+        if acc > best_acc or (acc == best_acc and hl > best_hl):
+            best_hl, best_acc = hl, acc
+    _TUNE_CACHE[key] = (best_hl, best_acc)
+    return _TUNE_CACHE[key]
 
 
 def _driver_features_asof() -> dict[str, float]:
@@ -124,7 +181,9 @@ def predict_next(panel: pd.DataFrame) -> dict:
         if len(sub) < 60:
             continue
         try:
-            pipe, feat, means, coef, class_order, scaler = train_direction_model(sub, target)
+            half_life, val_acc = tune_half_life(sub, target)
+            pipe, feat, means, coef, class_order, scaler = train_direction_model(
+                sub, target, half_life=half_life)
         except Exception as e:
             out["fuels"][fuel] = {"error": str(e)}
             continue
@@ -168,6 +227,10 @@ def predict_next(panel: pd.DataFrame) -> dict:
             "class_mean_deltas": {c: round(means[c], 2) for c in CLASSES},
             "top_drivers": drivers,
             "n_train_weeks": int(len(sub)),
+            "recency_half_life_weeks": (None if not np.isfinite(half_life)
+                                        else round(float(half_life), 1)),
+            "tuning_val_accuracy": (None if not np.isfinite(val_acc)
+                                    else round(float(val_acc), 3)),
         }
     return out
 

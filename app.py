@@ -402,9 +402,14 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                     f'why the model leans this way</div>{rows_html}</div>',
                     unsafe_allow_html=True)
 
+            hl = info.get("recency_half_life_weeks")
+            hl_txt = ("uniform weights" if hl is None
+                      else f"{hl:.0f}w recency decay")
+            va = info.get("tuning_val_accuracy")
+            va_txt = f" · tuning acc {va:.0%}" if va is not None else ""
             st.markdown(
                 '<div class="card-foot">'
-                f'{info["n_train_weeks"]} weeks of training data · '
+                f'{info["n_train_weeks"]} weeks trained · {hl_txt}{va_txt} · '
                 f'directional confidence, not certainty</div>',
                 unsafe_allow_html=True)
 
