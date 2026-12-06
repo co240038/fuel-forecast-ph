@@ -12,12 +12,18 @@ Made by [@co240038](https://github.com/co240038).
 
 ```bash
 .venv312/Scripts/python.exe -m pytest tests/ -q          # tests
+.venv312/Scripts/python.exe src/weekly_update.py         # full refresh: all fetchers + panel
 .venv312/Scripts/python.exe src/fetch_bsp_fx.py          # USD/PHP daily -> data/raw/
 .venv312/Scripts/python.exe src/fetch_worldbank.py       # Pink Sheet monthly
 .venv312/Scripts/python.exe src/fetch_doe.py             # DOE notices -> labels (caches PDFs as .txt)
 .venv312/Scripts/python.exe src/fetch_eia.py             # needs EIA_API_KEY in .env
 .venv312/Scripts/python.exe src/build_panel.py           # -> data/processed/weekly_panel.csv
 ```
+
+Data refresh is manual by design: the dashboard's **Update data** button (or
+`src/weekly_update.py`) is the supported path. The old Windows scheduled task
+`fuel-forecast-weekly-update` is disabled — InteractiveToken tasks silently
+fail when the PC is asleep at trigger time.
 
 ## Known limitations / next steps
 

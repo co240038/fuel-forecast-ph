@@ -68,17 +68,18 @@ py -3.12 -m venv .venv312
 .venv312\Scripts\python.exe -m streamlit run app.py
 ```
 
-To refresh the panel, create `.env` from `.env.example`, set `EIA_API_KEY` for
-Brent data, then run the fetchers and panel builder:
+To refresh the panel, click **Update data** in the dashboard (runs the full
+fetch chain + panel rebuild), or run it manually — create `.env` from
+`.env.example` and set `EIA_API_KEY` for Brent data first:
 
 ```powershell
 Copy-Item .env.example .env
-.venv312\Scripts\python.exe src\fetch_eia.py
-.venv312\Scripts\python.exe src\fetch_bsp_fx.py
-.venv312\Scripts\python.exe src\fetch_worldbank.py
-.venv312\Scripts\python.exe src\fetch_doe.py
-.venv312\Scripts\python.exe src\build_panel.py
+.venv312\Scripts\python.exe src\weekly_update.py
 ```
+
+`weekly_update.py` runs all fetchers (DOE notices + press releases, market
+forecasts, BSP FX, EIA, World Bank) and rebuilds the panel. Individual fetch
+failures are tolerated; only a panel-build failure aborts the run.
 
 The dashboard trains on the available panel and displays probabilities for the
 next adjustment, recent DOE history, and model feature contributions. Outputs
