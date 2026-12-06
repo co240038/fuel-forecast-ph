@@ -3,11 +3,13 @@
 Run:  .venv312/Scripts/python.exe -m streamlit run app.py
 """
 import html as ihtml
+import os
 import subprocess
 import sys
 from datetime import timedelta
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -116,6 +118,12 @@ st.markdown("""
   .mkt-quote { margin-top: 0.6rem; font-size: 0.72rem; line-height: 1.55; color: #8d887c;
                font-style: italic; border-left: 2px solid rgba(200,162,74,0.3);
                padding-left: 0.7rem; }
+  .mkt-agree { font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase;
+               padding: 0.15rem 0.5rem; border-radius: 999px; white-space: nowrap; }
+  .mkt-agree.yes { color: #8fc79b; border: 1px solid rgba(110,160,120,0.35);
+                   background: rgba(110,160,120,0.08); }
+  .mkt-agree.no  { color: #d9a86a; border: 1px solid rgba(214,154,90,0.35);
+                   background: rgba(214,154,90,0.08); }
 
   /* drivers */
   .drivers { margin-top: 1.15rem; border-top: 1px solid #1f2229; padding-top: 0.8rem; }
@@ -181,7 +189,8 @@ panel_mtime = pd.Timestamp(PANEL.stat().st_mtime, unit="s")
 st.markdown('<div class="eyebrow">made by <b>co240038</b> · weekly adjustment forecaster</div>',
             unsafe_allow_html=True)
 st.markdown('<div class="title">Fuel price outlook</div>', unsafe_allow_html=True)
-st.markdown('<div class="sub">Forecast for the next DOE price adjustment</div>',
+st.markdown(f'<div class="sub">Forecast for the DOE adjustment effective '
+            f'<span class="forecast-date">{next_tue:%A, %B %d, %Y}</span></div>',
             unsafe_allow_html=True)
 
 # ---------- controls + status chips ----------
@@ -205,7 +214,6 @@ with hc2:
     st.markdown(f'<div class="chip-row">{chip_html}</div>', unsafe_allow_html=True)
 
 if update_clicked:
-    import os
     env = dict(os.environ)
     try:
         if st.secrets.get("EIA_API_KEY"):
@@ -223,9 +231,15 @@ if update_clicked:
             status.update(label="Update failed — see terminal output", state="error")
 
 # ---------- predictions ----------
+@st.cache_data(show_spinner=False)
+def _run_models(p: pd.DataFrame) -> dict:
+    from predict import predict_next
+    return predict_next(p)
+
+
 with st.spinner("Running models…"):
-    from predict import predict_next, log_predictions
-    pred = predict_next(panel)
+    from predict import log_predictions
+    pred = _run_models(panel)
     log_predictions(pred)
 
 fuel_meta = [("Gasoline", "gasoline", "#d4a94e"), ("Diesel", "diesel", "#7fa8c9"),
@@ -284,6 +298,7 @@ def market_estimate(fuel: str, fdate) -> dict | None:
         return None
     mkt = pd.read_csv(MKT_CSV)
     mkt = mkt[(mkt["forecast_date"] == str(fdate.date())) & (mkt["fuel"] == fuel)]
+    mkt = mkt.dropna(subset=["est_delta_low", "est_delta_high"])
     if mkt.empty:
         return None
     lo, hi = mkt["est_delta_low"].min(), mkt["est_delta_high"].max()
@@ -364,6 +379,10 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
             mkt = market_estimate(key, next_tue)
             if mkt:
                 arrow = {"rollback": "↓", "hike": "↑", "flat": "→"}.get(mkt["dir"], "→")
+                agree = mkt["dir"] == d
+                agree_html = (
+                    f'<span class="mkt-agree {"yes" if agree else "no"}">'
+                    f'{"model agrees" if agree else "model differs"}</span>')
                 # quote/source/url come from scraped news CSVs — escape before
                 # unsafe_allow_html or a hostile page could inject markup
                 links_html = "".join(
@@ -378,8 +397,10 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                     f'<div class="mkt-box">'
                     f'<div style="font-size:0.62rem;letter-spacing:0.14em;'
                     f'text-transform:uppercase;color:#8a8578">market consensus</div>'
-                    f'<div class="mkt-range" style="margin-top:0.3rem">'
-                    f'{arrow} ₱{mkt["low"]:+.2f} to ₱{mkt["high"]:+.2f} /L</div>'
+                    f'<div class="mkt-range" style="margin-top:0.3rem;'
+                    f'display:flex;align-items:center;justify-content:space-between;gap:0.6rem">'
+                    f'<span>{arrow} ₱{mkt["low"]:+.2f} to ₱{mkt["high"]:+.2f} /L</span>'
+                    f'{agree_html}</div>'
                     f'<div class="mkt-links">{links_html}</div>'
                     + (f'<div class="mkt-quote">“{ihtml.escape(mkt["quote"][:170])}”</div>'
                        if mkt["quote"] else "")
@@ -472,6 +493,7 @@ with st.container(border=True):
                 "model_result": "model", "market_est": "market est.",
                 "market_result": "market", "quote": "source quote"})
         st.dataframe(view, width="stretch", hide_index=True,
+                     alt="Forecast scorecard: model vs market vs actual adjustments",
                      column_config={"source quote": st.column_config.TextColumn(
                          width="large")})
         st.markdown('<div class="card-foot">Actuals come from DOE adjustment '
@@ -494,7 +516,16 @@ hist["delta"] = hist[target].round(2)
 hist["bar_color"] = hist["delta"].map(
     lambda v: "#d65a4a" if v > 0.05 else "#4e8a63" if v < -0.05 else "#4a4d55")
 
-import altair as alt
+# forecast marker: model's call for next_tue, if available for this fuel
+fcst = pred["fuels"].get(fuel_pick.lower(), {})
+fcst_pt = None
+if "expected_delta_php_l" in fcst:
+    fcst_pt = pd.DataFrame({
+        "effective_date": [pd.Timestamp(next_tue)],
+        "delta": [float(fcst["expected_delta_php_l"])],
+        "week": ["fcst"], "status": ["forecast"],
+        "bar_color": ["#d4a94e"]})
+
 bar = alt.Chart(hist).mark_bar(cornerRadius=2).encode(
     x=alt.X("effective_date:T", title=None, axis=alt.Axis(format="%b %d", labelAngle=0,
                                                          labelColor="#8a8578",
@@ -510,22 +541,52 @@ bar = alt.Chart(hist).mark_bar(cornerRadius=2).encode(
              alt.Tooltip("status:N", title="Direction")],
 )
 rule = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color="#3a3d44", strokeWidth=1).encode(y="y:Q")
-chart = (bar + rule).properties(height=240).configure_view(
+chart = bar + rule
+if fcst_pt is not None:
+    fcst_layer = alt.Chart(fcst_pt).mark_point(
+        shape="diamond", size=110, color="#d4a94e", filled=False,
+        strokeWidth=2).encode(
+        x=alt.X("effective_date:T", title=None),
+        y=alt.Y("delta:Q", title=None),
+        tooltip=[alt.Tooltip("week:N", title="Week"),
+                 alt.Tooltip("delta:Q", title="Forecast (₱/L)", format="+.2f"),
+                 alt.Tooltip("status:N", title="Status")])
+    chart = chart + fcst_layer
+chart = chart.properties(height=240).configure_view(
     strokeWidth=0, continuousHeight=240)
-st.altair_chart(chart, width="stretch")
+st.altair_chart(
+    chart, width="stretch",
+    alt=f"Weekly {fuel_pick.lower()} price adjustments, last 52 weeks, "
+        f"with model forecast for {next_tue:%b %d}")
+
+# ---------- data downloads ----------
+with st.container(horizontal=True, horizontal_alignment="right"):
+    st.caption("raw data")
+    st.download_button(
+        "weekly_panel.csv", PANEL.read_bytes(), "weekly_panel.csv",
+        "text/csv", width="content",
+        help="Full feature panel used to train the models")
+    st.download_button(
+        "prediction_log.csv",
+        (ROOT / "data" / "processed" / "prediction_log.csv").read_bytes()
+        if (ROOT / "data" / "processed" / "prediction_log.csv").exists() else b"",
+        "prediction_log.csv", "text/csv", width="content",
+        help="Every forecast the model has logged, for grading")
 
 # ---------- method & caveats ----------
 st.markdown('<div class="section-label">Method &amp; caveats</div>',
             unsafe_allow_html=True)
-st.markdown("""
+panel_weeks = panel["effective_date"].nunique()
+st.markdown(f"""
 <div class="callout-grid">
   <div class="callout">
     <h4>Model</h4>
     <ul>
       <li>Multinomial logistic regression over <b>hike / rollback / flat</b>,
           one model per fuel.</li>
-      <li>Walk-forward evaluation on <span class="mono">219 weeks</span> of DOE
-          adjustment labels (Feb 2022 – Nov 2026).</li>
+      <li>Walk-forward evaluation on <span class="mono">{panel_weeks} weeks</span>
+          of DOE adjustment labels ({panel['effective_date'].min():%b %Y} –
+          {panel['effective_date'].max():%b %Y}).</li>
       <li>Features: Brent crude, USD/PHP, World Bank commodity prices,
           calendar effects.</li>
       <li>Direction accuracy ≈ <b>67%</b> for gasoline vs ≈ 60% persistence
