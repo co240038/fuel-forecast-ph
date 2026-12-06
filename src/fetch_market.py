@@ -52,10 +52,14 @@ SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebri
                   r"showbiz|movie|song|concert|sport|basketball|box office|"
                   r"how to|recipe|horoscope", re.I)
 
-DIRECTION_DOWN = re.compile(r"rollback|roll back|decrease|decline|drop|ease|"
-                            r"reduce|lower|cut|slashed|cheaper|fall", re.I)
-DIRECTION_UP = re.compile(r"hike|increase|rise|raise|go up|climb|surge|"
-                          r"more expensive|higher", re.I)
+# word boundaries are REQUIRED: "increase"/"decrease" contain "ease",
+# "surprise" contains "rise" — without \b every hike sentence also counts
+# as a rollback and gets skipped or mis-parsed
+DIRECTION_DOWN = re.compile(r"\b(rollback|roll back|decrease|decline|drop|"
+                            r"ease|reduce|lower|cuts?|slashed|cheaper|fall|"
+                            r"go(?:es)? down|going down|dip|retreat)\b", re.I)
+DIRECTION_UP = re.compile(r"\b(hike|increase|rise|raise|go up|going up|"
+                          r"climb|surge|jump|soar|more expensive|higher)\b", re.I)
 FUEL_RE = re.compile(r"gasoline|diesel|kerosene", re.I)
 
 
@@ -129,64 +133,145 @@ def _amounts(seg: str) -> list[float]:
     return [float(x) for x in re.findall(_AMT, seg)][:4]
 
 
+# sentences describing PAST adjustments — their peso figures are last week's
+# actuals, not this week's forecast, and must never feed the estimate
+PAST_REF = re.compile(
+    r"last week|previous|earlier|followed|prior|ytd|year-to-date|cumulative|"
+    r"net (increase|decrease)|total (increase|decrease)|implemented|"
+    r"since the (conflict|war|start)", re.I)
+
+
+def _sentences(text: str) -> list[str]:
+    # decimals like "P1.50" have no space after the point, so splitting on
+    # sentence-end + whitespace is safe
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+
+
 def extract_forecast(text: str) -> dict[str, tuple[float, float, str]]:
     """Extract projected per-fuel deltas -> {fuel: (low, high, quote)}.
 
-    Looks for sentences containing direction words + peso amounts near fuel
-    names. Handles 'up to P3.50', 'P1.50 to P2.00', 'P3-3.50'. The quote is
-    the source sentence, trimmed, for attribution in the scorecard.
+    Sentence-scoped: amounts are only taken from sentences that contain a
+    direction word, and sentences describing past adjustments are dropped
+    entirely — this prevents last week's actuals or cumulative totals from
+    being misread as this week's forecast.
     """
     out: dict[str, tuple[float, float, str]] = {}
-    head = text
-    for fm in FUEL_RE.finditer(head):
-        fuel = fm.group(0).lower()
+    sents = [s for s in _sentences(text) if not PAST_REF.search(s)]
+
+    def _amounts_in(txt: str):
+        """-> (lo, hi, kind) or None. kind: range > single > up_to."""
+        rng = re.search(r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*"
+                        r"(?:to|–|-|—)\s*(?:₱|P\.?|PHP\s*)?"
+                        r"(\d+\.\d{1,2}|\d+)", txt)
+        if rng:
+            return (*sorted((float(rng.group(1)), float(rng.group(2)))), "range")
+        up_to = re.search(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
+                          txt, re.I)
+        if up_to:
+            hi = float(up_to.group(1))
+            return (hi * 0.5, hi, "up_to")  # floor unknown, half as guess
+        # single amounts need a peso prefix or a decimal — bare integers like
+        # "2026" or "24" are dates/list numbers, not prices
+        single = re.search(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", txt)
+        if single:
+            return (float(single.group(1)),) * 2 + ("single",)
+        single = re.search(r"(\d+\.\d{1,2})", txt)
+        if single:
+            return (float(single.group(1)),) * 2 + ("single",)
+        return None
+
+    def _amount_matches(s: str) -> list[tuple[int, int, float, float, str]]:
+        """All (start, end, lo, hi, kind) amount matches in a sentence,
+        with range matches suppressing the singles inside them."""
+        ms = []
+        for m in re.finditer(
+                r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*(?:to|–|-|—)\s*"
+                r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)", s):
+            lo, hi = sorted((float(m.group(1)), float(m.group(2))))
+            if hi <= 60:  # weekly adjustments are far below this; bigger = junk
+                ms.append((m.start(), m.end(), lo, hi, "range"))
+        for m in re.finditer(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
+                             s, re.I):
+            hi = float(m.group(1))
+            if hi <= 60:
+                ms.append((m.start(), m.end(), hi * 0.5, hi, "up_to"))
+        covered = [(a, b) for a, b, *_ , k in ms if k == "range"]
+        for m in re.finditer(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", s):
+            if any(a <= m.start() < b for a, b in covered):
+                continue
+            v = float(m.group(1))
+            if v <= 60:
+                ms.append((m.start(), m.end(), v, v, "single"))
+        for m in re.finditer(r"(?<![\d.])(\d+\.\d{1,2})(?![\d])", s):
+            if any(a <= m.start() < b for a, b in covered):
+                continue
+            v = float(m.group(1))
+            if v <= 60:
+                ms.append((m.start(), m.end(), v, v, "single"))
+        return ms
+
+    NUM = r"\d+(?:\.\d{1,2})?"
+    AMT_TXT = (rf"(?:₱|PHP\s*|P\.?)?{NUM}\s*(?:to|–|-|—)\s*"
+               rf"(?:₱|PHP\s*|P\.?)?{NUM}"
+               rf"|up\s+to\s+(?:₱|PHP\s*|P\.?)?{NUM}"
+               rf"|(?:₱|PHP\s*|P\.?)\d+(?:\.\d{{1,2}})?"
+               rf"|(?<![\d.])\d+\.\d{{1,2}}(?![\d])")
+
+    def _amt_for_fuel(s: str, fuel: str):
+        """The amount bound to THIS fuel's mention in sentence s, or None.
+
+        Two real-world patterns:
+          A) amount-first: 'P1.50 per liter for gasoline' — the amount sits
+             before a 'for/of/on <fuel>' connector
+          B) fuel-first: 'gasoline by P2.50 to P3.50' — first amount after
+             the fuel mention (bounded window so we don't wander off)
+        """
+        # Pattern A — connector-bound amount. The gap class [a-zA-Z\s/] can't
+        # cross digits, so a nearer amount for a different fuel can't leak in.
+        m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
+                      r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
+        if m:
+            amt = _amounts_in(m.group(0))
+            if amt and amt[1] <= 60:
+                return amt
+        # Pattern B — first amount after this fuel's mention
+        fm = re.search(fuel, s, re.I)
+        if not fm:
+            return None
+        ms = _amount_matches(s[fm.end():fm.end() + 150])
+        if not ms:
+            return None
+        m = min(ms, key=lambda x: x[0])
+        if m[3] <= 60:
+            return (m[2], m[3], m[4])
+        return None
+
+    KIND_RANK = {"range": 0, "single": 1, "up_to": 2}
+    for fuel in ("gasoline", "diesel", "kerosene"):
         if fuel in out:
             continue
-        seg = head[max(0, fm.start() - 200):fm.end() + 250]
-        # skip non-projection contexts
-        if re.search(r"last week|previous|year-to-date|ytd|since |cumulative|"
-                     r"net increase of|total", seg, re.I):
+        cands = []
+        for s in sents:
+            if fuel not in s.lower() or len(s) > 800:
+                # >800 chars = nav/tag run-on sentences, not article body
+                continue
+            down = bool(DIRECTION_DOWN.search(s))
+            up = bool(DIRECTION_UP.search(s))
+            if down == up:
+                continue
+            amt = _amt_for_fuel(s, fuel)
+            if amt is None:
+                continue
+            lo, hi, kind = amt
+            cands.append((KIND_RANK[kind], len(s), s, (lo, hi, kind), down))
+        if not cands:
             continue
-        down = bool(DIRECTION_DOWN.search(seg))
-        up = bool(DIRECTION_UP.search(seg))
-        if down == up:
-            continue
-        # find amount(s): prefer 'P<x> to P<y>' or 'P<x>-P<y>' or 'up to P<x>'
-        rng = re.search(r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*(?:to|–|-|—)\s*"
-                        r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)", seg)
-        up_to = re.search(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)", seg, re.I)
-        single = re.search(r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2})", seg)
-        if rng:
-            lo, hi = sorted((float(rng.group(1)), float(rng.group(2))))
-        elif up_to:
-            hi = float(up_to.group(1))
-            lo = hi * 0.5  # 'up to X' — lower bound unknown, use half as floor
-        elif single:
-            lo = hi = float(single.group(1))
-        else:
-            continue
+        # best = explicit range first, then single, then 'up to'; ties ->
+        # SHORTEST sentence (titles/nav blurbs are compact)
+        _, _, quote, (lo, hi, _), down = min(cands, key=lambda c: (c[0], c[1]))
         sign = -1 if down else 1
         a, b = sign * lo, sign * hi
-        # quote = body sentence with fuel + amount + direction + 'liter/pump'
-        sent = re.split(r"(?<=[.!?])\s+", head)
-        cands = [s.strip() for s in sent
-                 if fuel in s.lower() and re.search(r"\d+\.\d", s)
-                 and re.search(r"liter|litre|pump|/l\b", s, re.I)
-                 and (DIRECTION_DOWN.search(s) or DIRECTION_UP.search(s))]
-        # prefer compact body sentences over nav/title run-ons
-        short = [c for c in cands if len(c) < 500]
-        quote = (short[0] if short else cands[0]) if cands else seg.strip()
-        # window around forecast phrasing inside long run-on candidates
-        fm2 = re.search(r"(?:expected|forecast|projected|seen|estimated|"
-                        r"place[sd]? the|loom)[^.!?]{0,280}", quote, re.I)
-        if fm2 and len(quote) > 400:
-            quote = fm2.group(0)
-        # window around the first peso amount to avoid nav/title run-ons
-        am = re.search(r"(?:₱|P\.?|PHP\s*)?\d+\.\d{1,2}", quote)
-        if am:
-            ws = max(0, am.start() - 120)
-            quote = quote[ws:am.end() + 120]
-        quote = re.sub(r"\s+", " ", quote).strip(" |-")[:220]
+        quote = re.sub(r"\s+", " ", quote).strip()[:220]
         out[fuel] = (min(a, b), max(a, b), quote)
     return out
 

@@ -139,10 +139,13 @@ def extract_deltas_press(text: str) -> dict[str, float]:
         if not amt:
             continue
         window = head[max(0, m.start() - 100):m.end() + 160].lower()
-        down = bool(re.search(r"dropping|decreas|fall|ease|easing|down|lower|"
-                              r"reduce|rollback|roll back|slashed|cut", window))
-        up = bool(re.search(r"increase|increasing|rise|rising|hike|go up|"
-                            r"goes up|climb|raise", window))
+        # \b required: "increase"/"decrease" contain "ease" — without word
+        # boundaries a hike announcement reads as both up and down and is skipped
+        down = bool(re.search(r"\b(dropping|decreas\w*|fall\w*|ease\w*|down|"
+                              r"lower\w*|reduce\w*|rollback|roll back|"
+                              r"slashed|cuts?)\b", window))
+        up = bool(re.search(r"\b(increase\w*|rise\w*|hike\w*|go(?:es)? up|"
+                            r"climb\w*|raise\w*|jump\w*)\b", window))
         if down == up:
             continue
         out[fuel] = -float(amt.group(1)) if down else float(amt.group(1))

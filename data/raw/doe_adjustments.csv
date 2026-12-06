@@ -634,6 +634,6 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-11-24,diesel,-2.6,news:doe-press-release-2026-11-22
 2026-11-24,gasoline,-3.0,news:doe-press-release-2026-11-22
 2026-11-24,kerosene,-1.6,news:doe-press-release-2026-11-22
-2026-12-01,gasoline,-2.4,news:dec1-range-doe (lower bound; DOE range -2.40 to -3.90)
 2026-12-01,diesel,-1.6,news:dec1-range-doe (lower bound; DOE range -1.60 to -3.10)
+2026-12-01,gasoline,-2.4,news:dec1-range-doe (lower bound; DOE range -2.40 to -3.90)
 2026-12-01,kerosene,-1.5,news:dec1-range-doe (lower bound; DOE range -1.50 to -3.00)
