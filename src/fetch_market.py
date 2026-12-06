@@ -1,8 +1,10 @@
 """Fetch market/industry fuel-price forecasts into market_estimates.csv.
 
-Sources: Bing News RSS (works without keys) -> resolves apiclick redirects ->
-parses PH news articles (GMA, Philstar, Manila Bulletin) for projected weekly
-adjustments like "rollback of up to P3.50/liter" or "hike of P1.50-2.00".
+Sources: outlet RSS feeds (GMA, PhilStar, Manila Bulletin, Rappler — fresher
+than search indexes) + Bing News RSS (works without keys, covers ABS-CBN,
+Inquirer, PhilNews, etc; their feeds are bot-blocked) -> resolves apiclick
+redirects -> parses PH news articles for projected weekly adjustments like
+"rollback of up to P3.50/liter" or "hike of P1.50-2.00".
 
 Rows appended to data/raw/market_estimates.csv:
     forecast_date,fuel,est_delta_low,est_delta_high,source,note
@@ -43,10 +45,31 @@ RSS_QUERIES = [
     "fuel price rollback Philippines",
     "oil price hike Philippines",
     "gasoline diesel price adjustment Philippines",
+    "DOE fuel price adjustment Philippines",
+]
+
+# Direct outlet RSS feeds — these surface articles hours before Bing News
+# indexes them. ABS-CBN/Inquirer feeds are bot-blocked (403), so those
+# outlets are still covered via the Bing queries above.
+DIRECT_FEEDS = [
+    # GMA News (data.gmanetwork.com serves per-section RSS)
+    "https://data.gmanetwork.com/gno/rss/money/feed.xml",
+    "https://data.gmanetwork.com/gno/rss/money/economy/feed.xml",
+    "https://data.gmanetwork.com/gno/rss/money/motoring/feed.xml",
+    "https://data.gmanetwork.com/gno/rss/news/nation/feed.xml",
+    "https://data.gmanetwork.com/gno/rss/publicaffairs/feed.xml",
+    # PhilStar
+    "https://www.philstar.com/rss/business",
+    "https://www.philstar.com/rss/nation",
+    # Manila Bulletin
+    "https://mb.com.ph/rss/articles",
+    # Rappler
+    "https://www.rappler.com/business/feed/",
+    "https://www.rappler.com/nation/feed/",
 ]
 
 PH_OUTLETS = ("gmanetwork.com", "philstar.com", "mb.com.ph", "manilabulletin.com",
-              "pna.gov.ph", "businessworld.ph", "tribune.net.ph", "cnnphilippines.com",
+              "pna.gov.ph", "businessworld.ph", "tribune.net.ph",
               "philnews.ph", "news.abs-cbn.com", "inquirer.net", "rappler.com")
 SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebrity|"
                   r"showbiz|movie|song|concert|sport|basketball|box office|"
@@ -68,6 +91,31 @@ def next_tuesday(pub) -> pd.Timestamp:
     return d + pd.Timedelta(days=(1 - d.weekday()) % 7 or 7)
 
 
+def _rss_field(it: str, tag: str) -> str:
+    """Extract one <tag> from an RSS <item>, stripping CDATA wrappers."""
+    m = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", it, re.S)
+    if not m:
+        return ""
+    s = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", m.group(1), flags=re.S)
+    return ihtml.unescape(s).strip()
+
+
+def _parse_feed(text: str) -> list[dict]:
+    items = []
+    for it in re.findall(r"<item>(.*?)</item>", text, re.S):
+        title = _rss_field(it, "title")
+        link = _rss_field(it, "link")
+        desc = re.sub(r"<[^>]+>", " ", _rss_field(it, "description"))
+        pub = _rss_field(it, "pubDate") or _rss_field(it, "dc:date")
+        try:
+            pub_dt = parsedate_to_datetime(pub) if pub else None
+        except Exception:
+            pub_dt = None
+        items.append({"title": title, "link": link, "desc": desc,
+                      "pub": pub_dt, "outlet": "", "query": "direct"})
+    return items
+
+
 def rss_items() -> list[dict]:
     out = []
     for q in RSS_QUERIES:
@@ -76,25 +124,23 @@ def rss_items() -> list[dict]:
         try:
             r = requests.get(u, timeout=30, headers=UA)
             r.raise_for_status()
+            out.extend(_parse_feed(r.text))
         except requests.RequestException:
             continue
-        for it in re.findall(r"<item>(.*?)</item>", r.text, re.S):
-            title = ihtml.unescape(re.search(r"<title>(.*?)</title>", it, re.S).group(1))
-            link = ihtml.unescape(re.search(r"<link>(.*?)</link>", it, re.S).group(1))
-            desc_m = re.search(r"<description>(.*?)</description>", it, re.S)
-            desc = re.sub(r"<[^>]+>", " ", ihtml.unescape(desc_m.group(1))) if desc_m else ""
-            pub = re.search(r"<pubDate>(.*?)</pubDate>", it, re.S)
-            try:
-                pub_dt = parsedate_to_datetime(pub.group(1)) if pub else None
-            except Exception:
-                pub_dt = None
-            out.append({"title": title, "link": link, "desc": desc,
-                        "pub": pub_dt, "outlet": "", "query": q})
         time.sleep(1.0)
+    # outlet RSS feeds — fresher than Bing's index
+    for u in DIRECT_FEEDS:
+        try:
+            r = requests.get(u, timeout=30, headers=UA)
+            if r.status_code == 200 and "<item" in r.text:
+                out.extend(_parse_feed(r.text))
+        except requests.RequestException:
+            pass
+        time.sleep(0.8)
     # dedupe by link
     seen, uniq = set(), []
     for it in out:
-        if it["link"] not in seen:
+        if it["link"] and it["link"] not in seen:
             seen.add(it["link"])
             uniq.append(it)
     return uniq
@@ -301,7 +347,7 @@ def main() -> int:
     print(f"{len(items)} RSS items, {len(cand)} fuel-related candidates")
 
     rows = []
-    for it in cand[:10]:
+    for it in cand[:15]:
         real = resolve_link(it["link"])
         if not real or not any(o in real for o in PH_OUTLETS):
             print(f"  [skip] unresolved/non-PH: {it['title'][:70]}")
