@@ -77,7 +77,8 @@ def pdf_to_text(content: bytes) -> str:
 
 
 _CMS_PAIR = re.compile(
-    r"P?\s?(-?\d+\.\d{1,2})\s*/\s*lit\s+for\s+(gasoline|diesel|kerosene)",
+    r"(?P<paren>\()?\s*P?\s*(?P<amt>-?\d+\.\d{1,2})\s*\)?\s*/\s*lit\s+for\s+"
+    r"(?P<fuel>gasoline|diesel|kerosene)",
     re.IGNORECASE,
 )
 
@@ -90,7 +91,10 @@ def extract_deltas_cms(text: str) -> dict[str, float]:
 
     vals: dict[str, list[float]] = {"gasoline": [], "diesel": [], "kerosene": []}
     for m in _CMS_PAIR.finditer(text):
-        vals[m.group(2).lower()].append(float(m.group(1)))
+        v = float(m.group("amt"))
+        if m.group("paren"):  # '(P0.70)/lit' = rollback in DOE convention
+            v = -abs(v)
+        vals[m.group("fuel").lower()].append(v)
     if not any(vals.values()):
         return {}
     low = text.lower()
@@ -111,24 +115,41 @@ def extract_deltas_cms(text: str) -> dict[str, float]:
 
 
 def effective_date_cms(text: str, fallback: pd.Timestamp) -> pd.Timestamp:
-    """'... Effectivity ... 6:00 AM, February 24' or title '... February 23-24,
-    2026' — prefer the latest effectivity date in the doc."""
+    """Each company row lists '<received time>, <Mon> <d>' then
+    '<effectivity time>, <Mon> <d>' — the SECOND date of each pair is the
+    effectivity. Companies file days late, so a plain max() over all dates
+    picks up received dates and lands the label a week late. Take the mode
+    of pair-second dates; fall back to the mode of all dates."""
+    from collections import Counter
+
     MONTHS3 = {m[:3]: i + 1 for i, m in enumerate(MONTHS)}
     year_m = re.search(r"\b(20\d\d)\b", text)
     year = int(year_m.group(1)) if year_m else fallback.year
-    # effectivity column entries: '<time>, <Month> <d>'
-    dates = []
-    for m in re.finditer(
-        r"\d{1,2}:\d{2}\s*[AP]M\.?\s*,?\s+([a-z]{3,9})\.?\s+(\d{1,2})", text, re.I
-    ):
-        mon = MONTHS3.get(m.group(1).lower()[:3])
-        if mon:
-            try:
-                dates.append(pd.Timestamp(year, mon, int(m.group(2))))
-            except ValueError:
-                pass
+
+    def _ts(mon3: str, day: str) -> pd.Timestamp | None:
+        mon = MONTHS3.get(mon3.lower()[:3])
+        if mon is None:
+            return None
+        try:
+            return pd.Timestamp(year, mon, int(day))
+        except ValueError:
+            return None
+
+    pair = re.compile(
+        r"\d{1,2}:\d{2}\s*[AP]M\.?\s*,?\s+([a-z]{3,9})\.?\s+(\d{1,2})"
+        r"\s*,?\s*\d{1,2}:\d{2}\s*[AP]M\.?\s*,?\s+([a-z]{3,9})\.?\s+(\d{1,2})",
+        re.I,
+    )
+    eff = [t for m in pair.finditer(text)
+           if (t := _ts(m.group(3), m.group(4))) is not None]
+    if eff:
+        return Counter(eff).most_common(1)[0][0]
+
+    dates = [t for m in re.finditer(
+        r"\d{1,2}:\d{2}\s*[AP]M\.?\s*,?\s+([a-z]{3,9})\.?\s+(\d{1,2})", text, re.I)
+        if (t := _ts(m.group(1), m.group(2))) is not None]
     if dates:
-        return max(dates)  # effectivity is the second date in each pair
+        return Counter(dates).most_common(1)[0][0]
     return fallback
 
 
