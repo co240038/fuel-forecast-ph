@@ -29,7 +29,7 @@ def load_key() -> str:
     if not key and env.exists():
         for line in env.read_text().splitlines():
             if line.startswith("EIA_API_KEY="):
-                key = line.split("=", 1)[1].strip()
+                key = line.split("=", 1)[1].strip().strip("'\"")
     if not key or key == "your_key_here":
         print("EIA_API_KEY not set — skipping EIA fetch "
               "(Brent/WTI drivers will be stale). "
@@ -55,7 +55,11 @@ def fetch_series(key: str, code: str, name: str, start: str = "2022-01-01") -> p
         for attempt in range(4):
             try:
                 r = requests.get(BASE, params=params, timeout=90)
-                r.raise_for_status()
+                # do NOT raise_for_status(): the exception message embeds the
+                # full URL including ?api_key=... which would leak the key
+                # into logs/tracebacks
+                if r.status_code != 200:
+                    raise RuntimeError(f"EIA HTTP {r.status_code} for {name}")
                 data = r.json()["response"]["data"]
                 break
             except Exception:

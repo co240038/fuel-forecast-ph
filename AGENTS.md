@@ -48,4 +48,9 @@ fail when the PC is asleep at trigger time.
   (the Pink Sheet landing page is HTML, not the file).
 - DOE PDFs: rows are per oil company; product deltas are positional after the
   `Gasoline Diesel Kerosene` header. `extract_deltas` takes the per-position
-  mode across rows. Effective date prefers the body's "For the week ..." line.
+  mode across rows.
+- **Effective dates are Tuesdays.** Old notices state Mon–Sun coverage weeks;
+  `parse_effective_date` bumps a Monday range-start to the following Tuesday.
+  `src/normalize_labels.py` was a one-off migration that fixed ~200 mislabeled
+  rows and merged 5 duplicate weeks — re-run it only if new Monday-dated rows
+  appear (it is idempotent and preserves conflicting rows for manual review).

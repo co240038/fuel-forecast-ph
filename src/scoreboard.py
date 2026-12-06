@@ -40,22 +40,22 @@ def scorecard() -> pd.DataFrame:
     if MARKET.exists():
         mkt = pd.read_csv(MARKET)
         if len(mkt):
-            mkt["market_dir"] = mkt.apply(
-                lambda r: direction((r["est_delta_low"] + r["est_delta_high"]) / 2), axis=1)
             if "quote" not in mkt.columns:
                 mkt["quote"] = ""
-            mkt = mkt[["forecast_date", "fuel", "market_dir",
-                       "est_delta_low", "est_delta_high", "source", "quote"]]
+            mkt = mkt[["forecast_date", "fuel", "est_delta_low",
+                       "est_delta_high", "source", "quote"]]
 
     df = pred.merge(act, on=["forecast_date", "fuel"], how="inner")
     if len(mkt):
-        # multiple outlets may estimate the same week — average the range
+        # multiple outlets may estimate the same week — aggregate the range,
+        # THEN derive direction from the consensus midpoint (not 'first' row)
         mkt = (mkt.groupby(["forecast_date", "fuel"], as_index=False)
-                  .agg(market_dir=("market_dir", "first"),
-                       est_delta_low=("est_delta_low", "min"),
+                  .agg(est_delta_low=("est_delta_low", "min"),
                        est_delta_high=("est_delta_high", "max"),
                        source=("source", "first"),
                        quote=("quote", "first")))
+        mkt["market_dir"] = mkt.apply(
+            lambda r: direction((r["est_delta_low"] + r["est_delta_high"]) / 2), axis=1)
         df = df.merge(mkt, on=["forecast_date", "fuel"], how="left")
     df["actual_dir"] = df["actual_delta"].map(direction)
     df["model_correct"] = df["direction"] == df["actual_dir"]

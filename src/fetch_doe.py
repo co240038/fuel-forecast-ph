@@ -18,6 +18,7 @@ if coverage gaps appear.
 """
 import re
 import time
+import urllib.parse
 from pathlib import Path
 
 import pandas as pd
@@ -69,6 +70,13 @@ def collect_pdf_links(max_pages: int = 40) -> list[tuple[str, str]]:
     return links
 
 
+def _safe_name(url: str) -> str:
+    """Filesystem-safe cache filename derived from a URL."""
+    import re as _re
+    name = Path(urllib.parse.unquote(url).split("?")[0]).name or "notice.pdf"
+    return _re.sub(r"[^A-Za-z0-9._-]", "_", name)
+
+
 def _month_day(s: str) -> tuple[int, int] | None:
     """'september 29' / 'october' -> (month, day|None)."""
     parts = s.strip().split()
@@ -79,6 +87,13 @@ def _month_day(s: str) -> tuple[int, int] | None:
         return None
     day = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
     return mon, day
+
+
+def _effectivity(d: pd.Timestamp) -> pd.Timestamp:
+    """DOE adjustments take effect Tuesday. Notices state a Mon-Sun coverage
+    week ('for the week july 3-9') whose range START is Monday — bump a Monday
+    start to the following Tuesday. Tuesday-and-later starts are unchanged."""
+    return d + pd.Timedelta(days=1) if d.dayofweek == 0 else d
 
 
 def parse_effective_date(*texts: str) -> pd.Timestamp | None:
@@ -100,8 +115,8 @@ def parse_effective_date(*texts: str) -> pd.Timestamp | None:
             month = MONTHS[mon1[:3]]
             end_month = MONTHS.get((mon2 or mon1)[:3], month)
             end_day = int(d2)
-            # effective date = start of the range
-            return pd.Timestamp(int(yr), month, int(d1))
+            # effective date = the Tuesday inside the stated week
+            return _effectivity(pd.Timestamp(int(yr), month, int(d1)))
         except (KeyError, ValueError):
             pass
 
@@ -124,7 +139,7 @@ def parse_effective_date(*texts: str) -> pd.Timestamp | None:
                 d1, d2, mon, yr = int(g[0]), int(g[1]), MONTHS[g[2][:3]], int(g[3])
             else:  # month-first
                 mon, d1, d2, yr = MONTHS[g[0][:3]], int(g[1]), int(g[2]), int(g[3])
-            return pd.Timestamp(yr, mon, d1)
+            return _effectivity(pd.Timestamp(yr, mon, d1))
         except (KeyError, ValueError, IndexError):
             continue
     return None
@@ -209,13 +224,14 @@ def main() -> None:
     rows = []
 
     for url, text in links:
-        name = Path(url.split("?")[0]).name or "notice.pdf"
+        name = _safe_name(url)
         txt_path = TXT_DIR / (name + ".txt")
         try:
             if txt_path.exists():  # cache: don't re-download PDFs
                 pdf_text = txt_path.read_text(encoding="utf-8")
             else:
-                content = requests.get(url, timeout=60).content
+                content = requests.get(url, timeout=60, headers={
+                    "User-Agent": "Mozilla/5.0 (fuel-forecast-ph research)"}).content
                 reader = PdfReader(BytesIO(content))
                 pdf_text = "\n".join((p.extract_text() or "") for p in reader.pages)
                 txt_path.write_text(pdf_text, encoding="utf-8")

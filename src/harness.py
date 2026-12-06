@@ -110,8 +110,8 @@ def diebold_mariano(e_model: np.ndarray, e_base: np.ndarray) -> tuple[float, flo
     if var_d == 0:
         return 0.0, 1.0
     dm = mean_d / np.sqrt(var_d / n)
-    # HLN correction
-    hln = np.sqrt((n + 1 - 2 * 1 + (1**2 - 1) / n) / n) if False else np.sqrt((n + 1 - 2 + 1 / n) / n)
+    # Harvey-Leybourne-Newbold small-sample correction (h = 1)
+    hln = np.sqrt((n + 1 - 2 + 1 / n) / n)
     dm_hln = dm / hln
     p = 2 * (1 - stats.norm.cdf(abs(dm_hln)))
     return float(dm_hln), float(p)

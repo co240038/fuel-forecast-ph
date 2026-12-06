@@ -68,7 +68,6 @@ def main() -> None:
         if not deltas:
             print(f"  ? no deltas: {txt.name}")
             continue
-        src = txt.name[: -len(".txt")]  # source_pdf stores name without .txt
         # source_pdf in csv is the PDF filename (url-encoded), txt adds .txt
         src_pdf = re.sub(r"\.txt$", "", txt.name)
         for fuel, delta in deltas.items():

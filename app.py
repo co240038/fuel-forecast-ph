@@ -2,6 +2,7 @@
 
 Run:  .venv312/Scripts/python.exe -m streamlit run app.py
 """
+import html as ihtml
 import subprocess
 import sys
 from datetime import timedelta
@@ -292,7 +293,7 @@ def market_estimate(fuel: str, fdate) -> dict | None:
         for _, r in mkt.drop_duplicates(subset=["source"]).iterrows():
             u = str(r.get("url", ""))
             name = str(r.get("source", "")).split(":")[0].strip()
-            if u.startswith("http") and name:
+            if u.startswith(("http://", "https://")) and name:
                 links.append({"name": name, "url": u})
     return {"low": lo, "high": hi,
             "dir": "rollback" if (lo + hi) / 2 < -0.05 else
@@ -363,13 +364,16 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
             mkt = market_estimate(key, next_tue)
             if mkt:
                 arrow = {"rollback": "↓", "hike": "↑", "flat": "→"}.get(mkt["dir"], "→")
+                # quote/source/url come from scraped news CSVs — escape before
+                # unsafe_allow_html or a hostile page could inject markup
                 links_html = "".join(
-                    f'<a class="mkt-link" href="{l["url"]}" target="_blank">'
-                    f'{l["name"]}</a>' for l in mkt["links"])
+                    f'<a class="mkt-link" href="{ihtml.escape(l["url"], quote=True)}" '
+                    f'target="_blank" rel="noopener">'
+                    f'{ihtml.escape(l["name"])}</a>' for l in mkt["links"])
                 if not links_html:
                     links_html = (f'<span class="mkt-link" '
                                   f'style="border-style:dashed">'
-                                  f'{mkt["source"].split(":")[0]}</span>')
+                                  f'{ihtml.escape(mkt["source"].split(":")[0])}</span>')
                 st.markdown(
                     f'<div class="mkt-box">'
                     f'<div style="font-size:0.62rem;letter-spacing:0.14em;'
@@ -377,7 +381,7 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                     f'<div class="mkt-range" style="margin-top:0.3rem">'
                     f'{arrow} ₱{mkt["low"]:+.2f} to ₱{mkt["high"]:+.2f} /L</div>'
                     f'<div class="mkt-links">{links_html}</div>'
-                    + (f'<div class="mkt-quote">“{mkt["quote"][:170]}”</div>'
+                    + (f'<div class="mkt-quote">“{ihtml.escape(mkt["quote"][:170])}”</div>'
                        if mkt["quote"] else "")
                     + '</div>', unsafe_allow_html=True)
 
@@ -461,7 +465,7 @@ with st.container(border=True):
         show["model_result"] = show["model_correct"].map(
             {True: "correct", False: "miss"})
         show["market_result"] = show.get("market_correct", pd.Series(dtype=object)).map(
-            {True: "correct", False: "miss"})
+            {True: "correct", False: "miss"}).fillna("—")
         view = show[["forecast_date", "fuel", "actual", "model_est", "model_result",
                      "market_est", "market_result", "quote"]].rename(columns={
                 "forecast_date": "week", "model_est": "model est.",

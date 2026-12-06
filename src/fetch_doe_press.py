@@ -187,7 +187,10 @@ def append_labels(rows: list[dict], eff: pd.Timestamp, source: str) -> int:
         columns=["effective_date", "fuel", "delta_php_l", "source_pdf"])
     have = set(zip(existing["effective_date"], existing["fuel"]))
     added = 0
+    needs_header = (not LABELS.exists()) or LABELS.stat().st_size == 0
     with LABELS.open("a", encoding="utf-8") as f:
+        if needs_header:
+            f.write("effective_date,fuel,delta_php_l,source_pdf\n")
         for r in rows:
             key = (str(eff.date()), r["fuel"])
             if key in have:

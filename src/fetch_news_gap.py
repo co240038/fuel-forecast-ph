@@ -66,7 +66,7 @@ def effective_date(text: str) -> pd.Timestamp | None:
         return None
 
     pats = [
-        r"(?:take effect|effective|effective|starting|start|implement|beginning|begin|set|scheduled)"
+        r"(?:take effect|effective|starting|start|implement|beginning|begin|set|scheduled)"
         r".{0,120}?"
         r"(?:tuesday|wednesday)[,.]?\s+([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?",
         r"(?:tuesday|wednesday)[,.]?\s+([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(20\d\d)",

@@ -110,8 +110,14 @@ def resolve_link(link: str) -> str | None:
 
 
 def article_text(url: str) -> str:
-    slug = re.sub(r"[^A-Za-z0-9]+", "_", url.split("/")[-2] if url.endswith("/")
-                  else url.split("/")[-1])[:80]
+    # slug from the last TWO path segments + a short URL hash — outlets like
+    # GMA end paths in '/story/', so the last segment alone collides across
+    # articles and would serve the wrong cached text
+    import hashlib
+    parts = [p for p in url.split("/") if p]
+    base = "_".join(parts[-2:]) if len(parts) >= 2 else (parts[-1] if parts else "article")
+    slug = (re.sub(r"[^A-Za-z0-9]+", "_", base)[:70]
+            + "_" + hashlib.md5(url.encode()).hexdigest()[:6])
     cache = CACHE / f"{slug}.txt"
     if cache.exists():
         return cache.read_text(encoding="utf-8", errors="replace")
@@ -316,7 +322,7 @@ def main() -> int:
                 "forecast_date": str(tue.date()), "fuel": fuel,
                 "est_delta_low": round(lo, 2), "est_delta_high": round(hi, 2),
                 "source": f"{outlet}:{it['title'][:40]}",
-                "quote": quote, "note": "auto-parsed"})
+                "quote": quote, "note": "auto-parsed", "url": real})
         print(f"  [+] {tue.date()} {dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())} <- {it['title'][:60]}")
         time.sleep(1.0)
 
