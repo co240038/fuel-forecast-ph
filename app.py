@@ -276,11 +276,12 @@ with st.spinner("Running models…"):
 fuel_meta = [("Gasoline", "gasoline", "#d4a94e"), ("Diesel", "diesel", "#7fa8c9"),
              ("Kerosene", "kerosene", "#9a8fb8")]
 # National average pump prices (₱/L) anchored to the week of 2026-11-24,
-# source: fuelprice.ph / DOE oil companies' posted prices.
+# source: fuelprice.ph city-weighted national averages (verified 2026-12-11:
+# gasoline 91 = 68.69, diesel = 84.44, kerosene = 108.98).
 PRICE_ANCHORS = {
-    "gasoline": (67.96, pd.Timestamp("2026-11-24")),
-    "diesel": (83.99, pd.Timestamp("2026-11-24")),
-    "kerosene": (109.10, pd.Timestamp("2026-11-24")),
+    "gasoline": (68.69, pd.Timestamp("2026-11-24")),
+    "diesel": (84.44, pd.Timestamp("2026-11-24")),
+    "kerosene": (108.98, pd.Timestamp("2026-11-24")),
 }
 DIR_CLASS = {"hike": "dir-up", "rollback": "dir-down", "flat": "dir-flat"}
 DIR_TEXT = {"hike": "Increase", "rollback": "Decrease", "flat": "Steady"}
@@ -538,7 +539,7 @@ if GW_CSV.exists():
                     'color:#5f5b53;line-height:1.5">'
                     'Prices and history are GasWatch PH\u2019s public data, used '
                     'here only as an extra input to improve this forecasting '
-                    'model \u2014 we are not affiliated with or endorsed by '
+                    'model \u2014 I am not affiliated with or endorsed by '
                     'GasWatch PH.</div>',
                     unsafe_allow_html=True)
             with hc2:
@@ -756,9 +757,9 @@ st.markdown(f"""
           EO 110 emergency — noisier ground truth.</li>
       <li>“Now” pump prices are national-average estimates anchored to
           fuelprice.ph, not your local station.</li>
-      <li>GasWatch PH pump prices are that project's public data — this
-          site is not affiliated with or endorsed by them; the data is
-          collected only to improve this model.</li>
+      <li>GasWatch PH pump prices are that project's public data — I am
+          not affiliated with or endorsed by them; the data is collected
+          only to improve this model.</li>
       <li>Forecasts are directional guidance, not investment advice.</li>
     </ul>
   </div>

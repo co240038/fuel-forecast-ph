@@ -33,8 +33,14 @@ def scorecard() -> pd.DataFrame:
     pred = pd.read_csv(PRED_LOG)
     act = pd.read_csv(ACTUALS)
     act = act.rename(columns={"effective_date": "forecast_date", "delta_php_l": "actual_delta"})
-    act = act[["forecast_date", "fuel", "actual_delta"]].drop_duplicates(
-        subset=["forecast_date", "fuel"], keep="last")
+    # if a key ever has both authoritative and newswk: rows, keep the
+    # authoritative one (newswk is a stopgap until DOE publishes)
+    act["_auth"] = (~act["source_pdf"].astype(str).str.startswith("newswk:")).astype(int)
+    act = (act.sort_values(["forecast_date", "fuel", "_auth"],
+                           ascending=[True, True, False], kind="stable")
+              .drop_duplicates(subset=["forecast_date", "fuel"], keep="first")
+              .drop(columns="_auth"))
+    act = act[["forecast_date", "fuel", "actual_delta"]]
 
     mkt = pd.DataFrame()
     if MARKET.exists():

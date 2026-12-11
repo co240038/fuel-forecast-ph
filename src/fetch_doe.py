@@ -46,6 +46,35 @@ FUEL_ALIASES = {
     "lpg": "lpg",
 }
 
+# Manually verified label corrections. Some DOE PDFs ("summary of prior
+# notice" docs with staggered per-company multi-day tables, e.g. Sep-22 and
+# Nov-10 2026) deterministically mis-parse — the positional delta extractor
+# binds values to the wrong fuel columns. These rows are applied AFTER the
+# scrape/merge/dedup on every run so automation can never clobber them.
+# Values verified against DOE announcements and press reports.
+# Format: (effective_date, fuel, delta_php_l, note)
+OVERRIDES = [
+    ("2026-09-22", "gasoline", 4.88,
+     "mode across companies; verified vs DOE announcement + Rappler/Philstar"),
+    ("2026-09-22", "diesel", 8.82,
+     "6.47 belongs to kerosene, not diesel; verified vs DOE announcement"),
+    ("2026-09-22", "kerosene", 6.47,
+     "parser drops this row entirely; verified vs DOE announcement"),
+    ("2026-11-10", "gasoline", -16.80,
+     "parser binds diesel/kerosene values to gasoline; verified vs DOE PR + Rappler/PNA/GMA"),
+    ("2026-11-10", "diesel", -4.10,
+     "parser emits -3.70 (kerosene value); verified vs DOE PR"),
+    ("2026-11-10", "kerosene", -3.70,
+     "parser drops this row entirely; verified vs DOE PR"),
+    # Dec-1 was announced as RANGES (gas -2.40..-3.90, diesel -1.60..-3.10,
+    # kero -1.50..-3.00); companies implemented near the top. fuelprice.ph
+    # city-weighted WoW changes are the measured actuals — better ground
+    # truth than an arbitrary range bound.
+    ("2026-12-01", "gasoline", -3.11, "fuelprice.ph measured WoW change (215 cities)"),
+    ("2026-12-01", "diesel", -2.10, "fuelprice.ph measured WoW change (216 cities)"),
+    ("2026-12-01", "kerosene", -2.89, "fuelprice.ph measured WoW change (34 cities)"),
+]
+
 
 def collect_pdf_links(max_pages: int = 40) -> list[tuple[str, str]]:
     """Return [(pdf_url, anchor_text)] across paginated listing pages."""
@@ -258,6 +287,15 @@ def main() -> None:
             df = pd.concat([old, df])
         df = (df.drop_duplicates(subset=["effective_date", "fuel"], keep="last")
                 .sort_values(["effective_date", "fuel"]))
+        # apply verified overrides last — they beat every scraped row
+        for eff, fuel, delta, note in OVERRIDES:
+            eff_ts = pd.Timestamp(eff)
+            df = df[~((df["effective_date"] == eff_ts) & (df["fuel"] == fuel))]
+            df = pd.concat([df, pd.DataFrame([{
+                "effective_date": eff_ts, "fuel": fuel,
+                "delta_php_l": delta, "source_pdf": f"manual:{note[:80]}",
+            }])], ignore_index=True)
+        df = df.sort_values(["effective_date", "fuel"]).reset_index(drop=True)
         df.to_csv(OUT_CSV, index=False)
         print(f"Wrote {OUT_CSV}: {len(df)} rows, {df['effective_date'].nunique()} weeks")
     else:
