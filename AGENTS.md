@@ -83,6 +83,13 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
   `extract_labels`/`write_labels` as `newswk:gaswatchph` rows — they lose
   to official DOE rows on conflict, so they only fill gaps. Not part of
   market_estimates (those are forecasts; GasWatch is actuals).
+  **It IS a model input**: `build_panel.py` merges the metro_avg diesel /
+  unleaded (RON91) levels as `gaswatch_*_last`/`_ma4` features, strictly
+  before each adjustment date (+1-day right-key shift so same-week prices
+  — which already contain that week's adjustment — are never used).
+  Pre-coverage rows (before Sep-2026) get a constant fill with the earliest
+  observed level (imputation, no per-row signal); the first coverage week
+  itself is NaN-dropped to avoid self-leakage.
 - **Effective dates are Tuesdays.** Old notices state Mon–Sun coverage weeks;
   `parse_effective_date` bumps a Monday range-start to the following Tuesday.
   `src/normalize_labels.py` was a one-off migration that fixed ~200 mislabeled

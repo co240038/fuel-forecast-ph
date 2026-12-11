@@ -139,6 +139,22 @@ def _driver_features_asof() -> dict[str, float]:
         for col in cols:
             if col in d.columns:
                 out.update(driver_stats(d[col], col))
+    # GasWatch PH weekly pump prices — same _last/_ma4 shape as the panel,
+    # but the series is weekly so driver_stats' daily windows don't apply
+    gw_path = raw / "gaswatch_prices.csv"
+    if gw_path.exists():
+        g = pd.read_csv(gw_path)
+        avg = (g[g["scope"] == "metro_avg"]
+               .pivot_table(index="week", columns="fuel",
+                            values="price_php_l", aggfunc="last")
+               .sort_index())
+        for col, name in [("diesel", "gaswatch_diesel"),
+                          ("unleaded", "gaswatch_unleaded")]:
+            if col in avg.columns:
+                s = avg[col].dropna().astype(float)
+                if len(s):
+                    out[f"{name}_last"] = float(s.iloc[-1])
+                    out[f"{name}_ma4"] = float(s.tail(4).mean())
     return out
 
 

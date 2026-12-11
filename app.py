@@ -742,7 +742,7 @@ st.markdown(f"""
           of DOE adjustment labels ({panel['effective_date'].min():%b %Y} –
           {panel['effective_date'].max():%b %Y}).</li>
       <li>Features: Brent crude, USD/PHP, World Bank commodity prices,
-          calendar effects.</li>
+          GasWatch PH Metro Manila pump prices, calendar effects.</li>
       <li>Direction accuracy ≈ <b>67%</b> for gasoline vs ≈ 60% persistence
           baseline.</li>
     </ul>

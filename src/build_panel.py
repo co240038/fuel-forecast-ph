@@ -120,6 +120,54 @@ def main() -> None:
         wb_cols = [c for c in wide.columns if c.startswith("wb_")]
         wide[wb_cols] = wide[wb_cols].ffill()
 
+    # --- GasWatch PH weekly pump prices (actuals, own dataset) ---
+    # Only ~12 weeks of real coverage (from Sep-2026); earlier rows get a
+    # CONSTANT fill with the earliest observed level — an imputation, not a
+    # per-row signal, so it can't leak that week's adjustment. The row AT
+    # the first GasWatch week is dropped to NaN instead: its level already
+    # reflects that week's adjustment (would be self-leakage).
+    gw = load("gaswatch_prices.csv")
+    if not gw.empty and "scope" in gw.columns:
+        avg = (gw[gw["scope"] == "metro_avg"]
+               .pivot_table(index="week", columns="fuel",
+                            values="price_php_l", aggfunc="last"))
+        if len(avg):
+            avg.index = pd.to_datetime(avg.index)
+            avg = avg.sort_index()
+            gfeatures = pd.DataFrame(index=avg.index)
+            for col, name in [("diesel", "gaswatch_diesel"),
+                              ("unleaded", "gaswatch_unleaded")]:
+                if col in avg.columns:
+                    s = avg[col].astype(float)
+                    gfeatures[f"{name}_last"] = s
+                    gfeatures[f"{name}_ma4"] = (
+                        s.rolling(4, min_periods=1).mean())
+            if len(gfeatures.columns):
+                # merge_asof (NOT asof_merge): asof_merge inner-joins and
+                # would drop every panel row before Sep-2026 — GasWatch only
+                # covers the last ~12 weeks. merge_asof keeps all rows, NaN
+                # where no earlier GasWatch week exists.
+                gw_long = (gfeatures.rename_axis("week").reset_index()
+                           .sort_values("week"))
+                # +1 day on the right key makes the match STRICTLY before:
+                # a GasWatch week's prices already contain that week's
+                # adjustment, so same-week rows must not see them
+                gw_long["week"] = gw_long["week"] + pd.Timedelta(days=1)
+                wide = pd.merge_asof(
+                    wide.sort_values("effective_date"),
+                    gw_long,
+                    left_on="effective_date", right_on="week",
+                    direction="backward",
+                ).drop(columns="week").sort_values("effective_date")
+                gw_cols = [c for c in wide.columns
+                           if c.startswith("gaswatch_")]
+                first_gw = avg.index.min()
+                early = wide["effective_date"] < first_gw
+                wide.loc[early, gw_cols] = (
+                    gfeatures.iloc[0].reindex(gw_cols).values)
+                wide.loc[wide["effective_date"] == first_gw,
+                         gw_cols] = np.nan
+
     wide = wide.sort_values("effective_date").reset_index(drop=True)
     wide.to_csv(PROC / "weekly_panel.csv", index=False)
     print(f"Wrote {PROC / 'weekly_panel.csv'}: {wide.shape}")
