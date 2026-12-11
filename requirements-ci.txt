@@ -1,0 +1,9 @@
+# Minimal deps for src/weekly_update.py (fetchers + build_panel only —
+# no model training). Used by .github/workflows/weekly-update.yml.
+pandas>=2.0
+numpy>=1.24
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+pypdf>=4.0
+openpyxl>=3.1

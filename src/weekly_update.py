@@ -63,6 +63,9 @@ def push_data() -> None:
     if rc != 0:
         print("git commit failed — data updated locally only", file=sys.stderr)
         return
+    # rebase onto remote first — GitHub Actions may have pushed its own
+    # refresh while this run was fetching
+    _git("pull", "--rebase", "--autostash")
     if _git("push") == 0:
         print("data refresh committed and pushed")
     else:

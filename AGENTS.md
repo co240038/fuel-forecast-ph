@@ -20,14 +20,21 @@ Made by [@co240038](https://github.com/co240038).
 .venv312/Scripts/python.exe src/build_panel.py           # -> data/processed/weekly_panel.csv
 ```
 
-Data refresh is automatic: the Windows scheduled task
-`fuel-forecast-weekly-update` runs `src/weekly_update.py` daily at 09:00
-(InteractiveToken, `StartWhenAvailable` so missed runs fire on wake).
-`weekly_update.py` also commits + pushes refreshed `data/` files by default
-(`--no-push` opts out) so Streamlit Cloud stays in sync — commits are
-authored as `co240038` via per-command `-c` flags, never git config.
-The dashboard's **Update data** button runs the same script manually.
-The old task was re-registered 2026-12-11 (XML in `data/task_fuel_update.xml`).
+Data refresh is automatic via TWO independent paths:
+1. **GitHub Actions** (`.github/workflows/weekly-update.yml`) — runs
+   `weekly_update.py` daily at 09:00 Asia/Manila on GitHub's runners and
+   pushes `data/` back. This is the primary path; it works even when the
+   dev PC is off. Set `EIA_API_KEY` as a repo secret to keep Brent/WTI
+   fresh (optional — the committed CSV persists without it).
+2. **Windows scheduled task** `fuel-forecast-weekly-update` on the dev PC —
+   same script, daily 09:00 local, `StartWhenAvailable` (XML in
+   `data/task_fuel_update.xml`). Backup path.
+
+`weekly_update.py` commits + pushes refreshed `data/` by default
+(`--no-push` opts out) and rebases before pushing so the two paths can't
+wedge each other; commits are authored as `co240038` via per-command
+`-c` flags, never git config. The dashboard's **Update data** button runs
+the same script manually (cloud runs can't push — no credentials).
 
 ## Known limitations / next steps
 

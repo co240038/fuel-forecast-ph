@@ -1,0 +1,33 @@
+name: Weekly data refresh
+
+# Cloud-side failsafe for the local scheduled task: runs the same
+# weekly_update.py on GitHub's runners so data refreshes even when the
+# dev PC is off. Pushes the refreshed data/ files back to the repo,
+# which retriggers the Streamlit Cloud deployment.
+on:
+  schedule:
+    - cron: "0 1 * * *" # 09:00 Asia/Manila (UTC+8)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+
+      - name: Install pipeline deps
+        run: pip install -r requirements-ci.txt
+
+      - name: Refresh data (fetchers + panel + commit/push)
+        env:
+          EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+        run: python src/weekly_update.py
