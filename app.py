@@ -163,6 +163,23 @@ st.markdown("""
                 color: #8a8578; margin: 0 0 0.7rem; font-weight: 600; }
   .callout ul { margin: 0; padding-left: 1.1rem; }
   .callout li { font-size: 0.78rem; color: #a5a094; line-height: 1.65; margin-bottom: 0.35rem; }
+
+  /* scorecard */
+  .score-wrap { overflow-x: auto; }
+  .score-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+  .score-table th { font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase;
+                    color: #6b675f; text-align: left; padding: 0.45rem 0.7rem;
+                    border-bottom: 1px solid #23262d; font-weight: 600; white-space: nowrap; }
+  .score-table td { padding: 0.55rem 0.7rem; border-bottom: 1px solid #1c1f26;
+                    color: #b5b1a8; vertical-align: top; }
+  .score-table tr:last-child td { border-bottom: none; }
+  .score-table .mono { font-family: 'IBM Plex Mono', monospace;
+                       font-variant-numeric: tabular-nums; }
+  .score-table .src-links { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; }
+  .score-table .res-ok { color: #8fc79b; font-weight: 600; }
+  .score-table .res-miss { color: #d98a7c; font-weight: 600; }
+  .score-table .quote-cell { font-size: 0.7rem; color: #8d887c; font-style: italic;
+                             max-width: 340px; line-height: 1.5; }
   .callout li b { color: #d8d4c8; font-weight: 600; }
   .callout .mono { color: #c8a24a; }
 
@@ -474,32 +491,80 @@ with st.container(border=True):
             lambda r: f"{r['direction']} {r['expected_delta']:+.2f}", axis=1)
         show["actual"] = show["actual_delta"].map(lambda v: f"{v:+.2f}")
 
-        def _mkt_cell(r):
-            if pd.isna(r.get("market_dir")):
-                return "—"
-            rng = f"({r['est_delta_low']:+.1f} to {r['est_delta_high']:+.1f})"
-            src = str(r.get("source", "")).split(":")[0]
-            return f"{r['market_dir']} {rng} · {src}"
-
-        show["market_est"] = show.apply(_mkt_cell, axis=1)
-        show["quote"] = show.apply(
-            lambda r: (f"“{str(r.get('quote',''))[:140]}”"
-                       f" — {str(r.get('source','')).split(':',1)[-1][:60]}"
-                       if pd.notna(r.get("market_dir"))
-                       and str(r.get("quote", "")).strip() else "—"), axis=1)
         show["model_result"] = show["model_correct"].map(
             {True: "correct", False: "miss"})
         show["market_result"] = show.get("market_correct", pd.Series(dtype=object)).map(
             {True: "correct", False: "miss"}).fillna("—")
-        view = show[["forecast_date", "fuel", "actual", "model_est", "model_result",
-                     "market_est", "market_result", "quote"]].rename(columns={
-                "forecast_date": "week", "model_est": "model est.",
-                "model_result": "model", "market_est": "market est.",
-                "market_result": "market", "quote": "source quote"})
-        st.dataframe(view, width="stretch", hide_index=True,
-                     alt="Forecast scorecard: model vs market vs actual adjustments",
-                     column_config={"source quote": st.column_config.TextColumn(
-                         width="large")})
+
+        # source links: every market_estimates row carries the article URL it
+        # was parsed from — surface them so each graded week is verifiable
+        links_map = {}
+        if MKT_CSV.exists():
+            _m = pd.read_csv(MKT_CSV)
+            for _, r in _m.iterrows():
+                u = str(r.get("url", ""))
+                if not u.startswith(("http://", "https://")):
+                    continue
+                name = str(r.get("source", "")).split(":")[0].strip()
+                if not name:
+                    continue
+                key = (str(r["forecast_date"])[:10], r["fuel"])
+                links_map.setdefault(key, {}).setdefault(name, u)
+
+        def _links_cell(r):
+            items = links_map.get((str(r["forecast_date"])[:10], r["fuel"]), {})
+            if not items:
+                return ""
+            return ('<div class="src-links">' + "".join(
+                f'<a class="mkt-link" href="{ihtml.escape(u, quote=True)}" '
+                f'target="_blank" rel="noopener">{ihtml.escape(n)}</a>'
+                for n, u in items.items()) + "</div>")
+
+        def _res_cell(v):
+            if v == "correct":
+                return '<span class="res-ok">correct</span>'
+            if v == "miss":
+                return '<span class="res-miss">miss</span>'
+            return "—"
+
+        def _num(v):
+            try:
+                return f"{float(v):+.1f}"
+            except (TypeError, ValueError):
+                return "—"
+
+        rows_html = []
+        for _, r in show.iterrows():
+            mkt_html = "—"
+            if pd.notna(r.get("market_dir")):
+                rng = (f"({_num(r['est_delta_low'])} to "
+                       f"{_num(r['est_delta_high'])})")
+                mkt_html = (f"{ihtml.escape(str(r['market_dir']))} {rng}"
+                            + _links_cell(r))
+            q = r.get("quote")
+            quote = "" if pd.isna(q) else str(q)
+            quote_html = (f'<div class="quote-cell">'
+                          f'“{ihtml.escape(quote[:140])}”</div>'
+                          if pd.notna(r.get("market_dir"))
+                          and quote.strip() else "—")
+            rows_html.append(
+                "<tr>"
+                f'<td class="mono">{ihtml.escape(str(r["forecast_date"])[:10])}</td>'
+                f'<td style="text-transform:capitalize">{ihtml.escape(str(r["fuel"]))}</td>'
+                f'<td class="mono">{ihtml.escape(str(r["actual"]))}</td>'
+                f'<td class="mono">{ihtml.escape(str(r["model_est"]))}</td>'
+                f'<td>{_res_cell(r["model_result"])}</td>'
+                f'<td>{mkt_html}</td>'
+                f'<td>{_res_cell(r["market_result"])}</td>'
+                f'<td>{quote_html}</td>'
+                "</tr>")
+        st.markdown(
+            '<div class="score-wrap"><table class="score-table">'
+            '<thead><tr><th>week</th><th>fuel</th><th>actual</th>'
+            '<th>model est.</th><th>model</th><th>market est. · sources</th>'
+            '<th>market</th><th>source quote</th></tr></thead>'
+            f'<tbody>{"".join(rows_html)}</tbody></table></div>',
+            unsafe_allow_html=True)
         st.markdown('<div class="card-foot">Actuals come from DOE adjustment '
                     'labels; the model retrains on them automatically each run, so '
                     'every announced week improves future forecasts.</div>',
