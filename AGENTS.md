@@ -20,10 +20,14 @@ Made by [@co240038](https://github.com/co240038).
 .venv312/Scripts/python.exe src/build_panel.py           # -> data/processed/weekly_panel.csv
 ```
 
-Data refresh is manual by design: the dashboard's **Update data** button (or
-`src/weekly_update.py`) is the supported path. The old Windows scheduled task
-`fuel-forecast-weekly-update` is disabled — InteractiveToken tasks silently
-fail when the PC is asleep at trigger time.
+Data refresh is automatic: the Windows scheduled task
+`fuel-forecast-weekly-update` runs `src/weekly_update.py` daily at 09:00
+(InteractiveToken, `StartWhenAvailable` so missed runs fire on wake).
+`weekly_update.py` also commits + pushes refreshed `data/` files by default
+(`--no-push` opts out) so Streamlit Cloud stays in sync — commits are
+authored as `co240038` via per-command `-c` flags, never git config.
+The dashboard's **Update data** button runs the same script manually.
+The old task was re-registered 2026-12-11 (XML in `data/task_fuel_update.xml`).
 
 ## Known limitations / next steps
 
@@ -48,7 +52,14 @@ fail when the PC is asleep at trigger time.
   (the Pink Sheet landing page is HTML, not the file).
 - DOE PDFs: rows are per oil company; product deltas are positional after the
   `Gasoline Diesel Kerosene` header. `extract_deltas` takes the per-position
-  mode across rows.
+  mode across rows. NOTE: "summary of prior notice" docs with staggered
+  per-company multi-day tables (e.g. Sep-22/Nov-10-2026) mis-parse — verify
+  against DOE announcements/news before trusting crisis-period rows.
+- **`newswk:*` labels**: `fetch_market.py` also extracts point adjustments
+  reported in news (announcements + post-effective-day reports) into
+  `doe_adjustments.csv` — this fills weeks before DOE posts official PDFs
+  (~2-3 week lag). `build_panel.py` prefers non-`newswk:` rows on conflict;
+  official sources overwrite stopgaps automatically.
 - **Effective dates are Tuesdays.** Old notices state Mon–Sun coverage weeks;
   `parse_effective_date` bumps a Monday range-start to the following Tuesday.
   `src/normalize_labels.py` was a one-off migration that fixed ~200 mislabeled

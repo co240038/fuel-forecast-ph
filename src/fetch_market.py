@@ -73,6 +73,7 @@ PH_OUTLETS = ("gmanetwork.com", "philstar.com", "mb.com.ph", "manilabulletin.com
               "philnews.ph", "news.abs-cbn.com", "inquirer.net", "rappler.com")
 SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebrity|"
                   r"showbiz|movie|song|concert|sport|basketball|box office|"
+                  r"price tracker|price monitor|"
                   r"how to|recipe|horoscope", re.I)
 
 # word boundaries are REQUIRED: "increase"/"decrease" contain "ease",
@@ -190,113 +191,239 @@ def _amounts(seg: str) -> list[float]:
 PAST_REF = re.compile(
     r"last week|previous|earlier|followed|prior|ytd|year-to-date|cumulative|"
     r"net (increase|decrease)|total (increase|decrease)|implemented|"
-    r"since the (conflict|war|start)", re.I)
+    r"since the (conflict|war|start)|"
+    r"[–—-]\s*rollback\s+P\d", re.I)  # '– rollback P1.50' recap-table style
+
+MONTHS3 = {m: i + 1 for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun",
+     "jul", "aug", "sep", "oct", "nov", "dec"])}
+_MON = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun[el]?|"
+        r"jul[y]?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|"
+        r"dec(?:ember)?)\.?")
+
+
+def _explicit_dates(sent: str, ref: pd.Timestamp) -> list[pd.Timestamp]:
+    """'Month D' / 'D Month' (optional year) dates in a sentence."""
+    out = []
+    pats = [
+        r"(" + _MON + r")\s+(\d{1,2})(?:st|nd|rd|th)?\b\s*,?\s*(20\d\d)?",
+        r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(" + _MON + r")\b\s*,?\s*(20\d\d)?",
+    ]
+    for pi, pat in enumerate(pats):
+        for m in re.finditer(pat, sent, re.I):
+            g = m.groups()
+            if pi == 0:
+                mon_s, day_s, yr_s = g[0], g[1], g[2]
+            else:
+                day_s, mon_s, yr_s = g[0], g[1], g[2]
+            try:
+                mon = MONTHS3[mon_s[:3].lower()]
+                yr = int(yr_s) if yr_s else ref.year
+                d = pd.Timestamp(yr, mon, int(day_s))
+            except (KeyError, ValueError):
+                continue
+            # year rollover: 'January 5' in late December means next year
+            if d > ref + pd.Timedelta(days=20):
+                d = d - pd.DateOffset(years=1)
+            elif d < ref - pd.Timedelta(days=340):
+                d = d + pd.DateOffset(years=1)
+            out.append(d)
+    return out
+
+
+def _heuristic_tuesday(pub: pd.Timestamp) -> pd.Timestamp:
+    """The adjustment Tuesday an article most likely refers to:
+    Mon -> tomorrow, Tue -> today, Wed-Sun -> this week's Tuesday."""
+    d = pub.normalize()
+    if d.weekday() == 0:
+        return d + pd.Timedelta(days=1)
+    if d.weekday() == 1:
+        return d
+    return d - pd.Timedelta(days=d.weekday() - 1)
+
+
+def _tuesdays_in(lo: pd.Timestamp, hi: pd.Timestamp) -> list[pd.Timestamp]:
+    return [t for t in pd.date_range(lo, hi) if t.weekday() == 1]
+
+
+# sentences that mark a RECAP of an already-reported adjustment rather than
+# this week's forecast — dropped for forecast parsing when pub is known
+FORECAST_MARK = re.compile(
+    r"\b(expected|forecast|projected|projection|outlook|estimate[sd]?|"
+    r"anticipate[sd]?|may (?:rise|increase|go up|climb|surge|jump)|"
+    r"could (?:rise|increase|go up|jump)|might|seen)\b", re.I)
+
+# context proving an amount is an announced/implemented figure, not a guess
+ACTUAL_MARK = re.compile(
+    r"\b(implement\w*|effective|in effect|went into effect|"
+    r"roll(?:ed|s)?\s+back|hike[sd]?|increase[sd]?|decrease[sd]?|"
+    r"rose|rose by|climbed|jumped|surged|went up|went down|"
+    r"as of|on tuesday|starting|this week|last week|announced|"
+    r"computation|per DOE|according to (?:the )?DOE)\b", re.I)
+
+
+def _sentence_tuesday(sent: str, base: pd.Timestamp,
+                      pub: pd.Timestamp) -> pd.Timestamp:
+    """Resolve which adjustment Tuesday a sentence refers to. Relative week
+    words shift the heuristic; explicit dates override it.
+
+    A date RANGE ('Nov 17-23', 'Dec 8 to 14') brackets exactly one
+    adjustment Tuesday — use it. A single date maps to the nearest Tuesday
+    (articles say 'effective Dec 8', 'as of Dec 13', etc.)."""
+    sl = sent.lower()
+    b = base
+    if "last week" in sl:
+        b -= pd.Timedelta(days=7)
+    elif "next week" in sl:
+        b += pd.Timedelta(days=7)
+    dates = sorted(set(_explicit_dates(sent, pub)))
+    if not dates:
+        return b
+    if len(dates) >= 2 and (dates[-1] - dates[0]).days <= 10:
+        cands = _tuesdays_in(dates[0], dates[-1])
+    else:
+        d = dates[0]
+        cands = _tuesdays_in(d - pd.Timedelta(days=3),
+                             d + pd.Timedelta(days=3))
+    if not cands:
+        return min(_tuesdays_in(b - pd.Timedelta(days=10),
+                                b + pd.Timedelta(days=10)),
+                   key=lambda t: (abs((t - b).days), t))
+    return min(cands, key=lambda t: (abs((t - b).days), t))
 
 
 def _sentences(text: str) -> list[str]:
     # decimals like "P1.50" have no space after the point, so splitting on
-    # sentence-end + whitespace is safe
+    # sentence-end + whitespace is safe — BUT month abbreviations ("Nov.")
+    # end in a period too and would orphan the day number into the next
+    # fragment, losing the date context for that clause
+    text = re.sub(r"\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.",
+                  r"\1", text, flags=re.I)
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
 
 
-def extract_forecast(text: str) -> dict[str, tuple[float, float, str]]:
+def _amounts_in(txt: str):
+    """-> (lo, hi, kind) or None. kind: range > single > up_to."""
+    rng = re.search(r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*"
+                    r"(?:to|–|-|—)\s*(?:₱|P\.?|PHP\s*)?"
+                    r"(\d+\.\d{1,2}|\d+)", txt)
+    if rng:
+        return (*sorted((float(rng.group(1)), float(rng.group(2)))), "range")
+    up_to = re.search(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
+                      txt, re.I)
+    if up_to:
+        hi = float(up_to.group(1))
+        return (hi * 0.5, hi, "up_to")  # floor unknown, half as guess
+    # single amounts need a peso prefix or a decimal — bare integers like
+    # "2026" or "24" are dates/list numbers, not prices
+    single = re.search(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", txt)
+    if single:
+        return (float(single.group(1)),) * 2 + ("single",)
+    single = re.search(r"(\d+\.\d{1,2})", txt)
+    if single:
+        return (float(single.group(1)),) * 2 + ("single",)
+    return None
+
+
+def _amount_matches(s: str) -> list[tuple[int, int, float, float, str]]:
+    """All (start, end, lo, hi, kind) amount matches in a sentence,
+    with range matches suppressing the singles inside them."""
+    ms = []
+    for m in re.finditer(
+            r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*(?:to|–|-|—)\s*"
+            r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)", s):
+        lo, hi = sorted((float(m.group(1)), float(m.group(2))))
+        if hi <= MAX_ADJ:  # weekly adjustments are far below this; bigger = junk
+            ms.append((m.start(), m.end(), lo, hi, "range"))
+    for m in re.finditer(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
+                         s, re.I):
+        hi = float(m.group(1))
+        if hi <= MAX_ADJ:
+            ms.append((m.start(), m.end(), hi * 0.5, hi, "up_to"))
+    covered = [(a, b) for a, b, *_ , k in ms if k == "range"]
+    for m in re.finditer(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", s):
+        if any(a <= m.start() < b for a, b in covered):
+            continue
+        v = float(m.group(1))
+        if v <= MAX_ADJ:
+            ms.append((m.start(), m.end(), v, v, "single"))
+    for m in re.finditer(r"(?<![\d.])(\d+\.\d{1,2})(?![\d])", s):
+        if any(a <= m.start() < b for a, b in covered):
+            continue
+        v = float(m.group(1))
+        if v <= MAX_ADJ:
+            ms.append((m.start(), m.end(), v, v, "single"))
+    return ms
+
+
+_NUM = r"\d+(?:\.\d{1,2})?"
+# largest weekly adjustment on record is ~P21 (Apr-2026 crisis); anything
+# bigger is a pump-price level or junk, not an adjustment
+MAX_ADJ = 25.0
+AMT_TXT = (rf"(?:₱|PHP\s*|P\.?)?{_NUM}\s*(?:to|–|-|—)\s*"
+           rf"(?:₱|PHP\s*|P\.?)?{_NUM}"
+           rf"|up\s+to\s+(?:₱|PHP\s*|P\.?)?{_NUM}"
+           rf"|(?:₱|PHP\s*|P\.?)\d+(?:\.\d{{1,2}})?"
+           rf"|(?<![\d.])\d+\.\d{{1,2}}(?![\d])")
+
+
+def _amt_for_fuel(s: str, fuel: str):
+    """The amount bound to THIS fuel's mention in sentence s, or None.
+
+    Two real-world patterns:
+      A) amount-first: 'P1.50 per liter for gasoline' — the amount sits
+         before a 'for/of/on <fuel>' connector
+      B) fuel-first: 'gasoline by P2.50 to P3.50' — first amount after
+         the fuel mention (bounded window so we don't wander off)
+    """
+    # Pattern A — connector-bound amount. The gap class [a-zA-Z\s/] can't
+    # cross digits, so a nearer amount for a different fuel can't leak in.
+    m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
+                  r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
+    if m:
+        amt = _amounts_in(m.group(0))
+        if amt and amt[1] <= MAX_ADJ:
+            return amt
+    # Pattern B — first amount after this fuel's mention
+    fm = re.search(fuel, s, re.I)
+    if not fm:
+        return None
+    ms = _amount_matches(s[fm.end():fm.end() + 150])
+    if not ms:
+        return None
+    m = min(ms, key=lambda x: x[0])
+    if m[3] <= MAX_ADJ:
+        return (m[2], m[3], m[4])
+    return None
+
+
+def extract_forecast(text: str, pub=None) -> dict[str, tuple[float, float, str]]:
     """Extract projected per-fuel deltas -> {fuel: (low, high, quote)}.
 
     Sentence-scoped: amounts are only taken from sentences that contain a
     direction word, and sentences describing past adjustments are dropped
     entirely — this prevents last week's actuals or cumulative totals from
-    being misread as this week's forecast.
+    being misread as this week's forecast. When `pub` (article pubDate) is
+    given, sentences whose explicit dates ALL fall well before publication
+    are recaps of old adjustments and are dropped too.
     """
+    pub_d = None
+    if pub is not None:
+        pub_d = pd.Timestamp(pub)
+        if pub_d.tzinfo is not None:
+            pub_d = pub_d.tz_localize(None)
+        pub_d = pub_d.normalize()
     out: dict[str, tuple[float, float, str]] = {}
-    sents = [s for s in _sentences(text) if not PAST_REF.search(s)]
-
-    def _amounts_in(txt: str):
-        """-> (lo, hi, kind) or None. kind: range > single > up_to."""
-        rng = re.search(r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*"
-                        r"(?:to|–|-|—)\s*(?:₱|P\.?|PHP\s*)?"
-                        r"(\d+\.\d{1,2}|\d+)", txt)
-        if rng:
-            return (*sorted((float(rng.group(1)), float(rng.group(2)))), "range")
-        up_to = re.search(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
-                          txt, re.I)
-        if up_to:
-            hi = float(up_to.group(1))
-            return (hi * 0.5, hi, "up_to")  # floor unknown, half as guess
-        # single amounts need a peso prefix or a decimal — bare integers like
-        # "2026" or "24" are dates/list numbers, not prices
-        single = re.search(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", txt)
-        if single:
-            return (float(single.group(1)),) * 2 + ("single",)
-        single = re.search(r"(\d+\.\d{1,2})", txt)
-        if single:
-            return (float(single.group(1)),) * 2 + ("single",)
-        return None
-
-    def _amount_matches(s: str) -> list[tuple[int, int, float, float, str]]:
-        """All (start, end, lo, hi, kind) amount matches in a sentence,
-        with range matches suppressing the singles inside them."""
-        ms = []
-        for m in re.finditer(
-                r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)\s*(?:to|–|-|—)\s*"
-                r"(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)", s):
-            lo, hi = sorted((float(m.group(1)), float(m.group(2))))
-            if hi <= 60:  # weekly adjustments are far below this; bigger = junk
-                ms.append((m.start(), m.end(), lo, hi, "range"))
-        for m in re.finditer(r"up to\s*(?:₱|P\.?|PHP\s*)?(\d+\.\d{1,2}|\d+)",
-                             s, re.I):
-            hi = float(m.group(1))
-            if hi <= 60:
-                ms.append((m.start(), m.end(), hi * 0.5, hi, "up_to"))
-        covered = [(a, b) for a, b, *_ , k in ms if k == "range"]
-        for m in re.finditer(r"(?:₱|P\.?|PHP\s*)(\d+(?:\.\d{1,2})?)", s):
-            if any(a <= m.start() < b for a, b in covered):
+    sents = []
+    for s in _sentences(text):
+        if PAST_REF.search(s):
+            continue
+        if pub_d is not None and not re.search(r"next week|coming|upcoming", s, re.I):
+            dates = _explicit_dates(s, pub_d)
+            # every explicit date >5 days before pub => recap of an old week
+            if dates and max(dates) < pub_d - pd.Timedelta(days=5):
                 continue
-            v = float(m.group(1))
-            if v <= 60:
-                ms.append((m.start(), m.end(), v, v, "single"))
-        for m in re.finditer(r"(?<![\d.])(\d+\.\d{1,2})(?![\d])", s):
-            if any(a <= m.start() < b for a, b in covered):
-                continue
-            v = float(m.group(1))
-            if v <= 60:
-                ms.append((m.start(), m.end(), v, v, "single"))
-        return ms
-
-    NUM = r"\d+(?:\.\d{1,2})?"
-    AMT_TXT = (rf"(?:₱|PHP\s*|P\.?)?{NUM}\s*(?:to|–|-|—)\s*"
-               rf"(?:₱|PHP\s*|P\.?)?{NUM}"
-               rf"|up\s+to\s+(?:₱|PHP\s*|P\.?)?{NUM}"
-               rf"|(?:₱|PHP\s*|P\.?)\d+(?:\.\d{{1,2}})?"
-               rf"|(?<![\d.])\d+\.\d{{1,2}}(?![\d])")
-
-    def _amt_for_fuel(s: str, fuel: str):
-        """The amount bound to THIS fuel's mention in sentence s, or None.
-
-        Two real-world patterns:
-          A) amount-first: 'P1.50 per liter for gasoline' — the amount sits
-             before a 'for/of/on <fuel>' connector
-          B) fuel-first: 'gasoline by P2.50 to P3.50' — first amount after
-             the fuel mention (bounded window so we don't wander off)
-        """
-        # Pattern A — connector-bound amount. The gap class [a-zA-Z\s/] can't
-        # cross digits, so a nearer amount for a different fuel can't leak in.
-        m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
-                      r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
-        if m:
-            amt = _amounts_in(m.group(0))
-            if amt and amt[1] <= 60:
-                return amt
-        # Pattern B — first amount after this fuel's mention
-        fm = re.search(fuel, s, re.I)
-        if not fm:
-            return None
-        ms = _amount_matches(s[fm.end():fm.end() + 150])
-        if not ms:
-            return None
-        m = min(ms, key=lambda x: x[0])
-        if m[3] <= 60:
-            return (m[2], m[3], m[4])
-        return None
+        sents.append(s)
 
     KIND_RANK = {"range": 0, "single": 1, "up_to": 2}
     for fuel in ("gasoline", "diesel", "kerosene"):
@@ -328,6 +455,133 @@ def extract_forecast(text: str) -> dict[str, tuple[float, float, str]]:
     return out
 
 
+def extract_labels(text: str, title: str, pub) -> list[dict]:
+    """Point adjustments reported by news -> DOE-label candidates.
+
+    Unlike extract_forecast (ranges = street estimates), labels need the
+    single announced/implemented figure ("Gasoline P2.90/L", "diesel rose
+    P1.30"). Accepts:
+      - 'single' amounts anywhere (P2.90 is unambiguous)
+      - 'up_to' amounts only in implemented/announced context
+    Ranges are never labels. Returns [{effective_date, fuel, delta, quote}].
+    """
+    if pub is None:
+        return []
+    pub_d = pd.Timestamp(pub)
+    if pub_d.tzinfo is not None:
+        pub_d = pub_d.tz_localize(None)
+    pub_d = pub_d.normalize()
+    base = _heuristic_tuesday(pub_d)
+    rows = []
+    for s in _sentences(title + ". " + text):
+        if len(s) > 800 or FORECAST_MARK.search(s):
+            continue
+        down = bool(DIRECTION_DOWN.search(s))
+        up = bool(DIRECTION_UP.search(s))
+        if "⬆" in s or "🔺" in s or "▲" in s:
+            up = True
+        if "⬇" in s or "🔻" in s or "▼" in s:
+            down = True
+        if down == up:
+            continue
+        tue = _sentence_tuesday(s, base, pub_d)
+        if abs((tue - pub_d).days) > 21:
+            continue  # stale recap, not a current/recent adjustment
+        sign = -1 if down else 1
+        has_date = bool(_explicit_dates(s, pub_d))
+        marked = bool(ACTUAL_MARK.search(s))
+        for fuel in ("gasoline", "diesel", "kerosene"):
+            amt = _amt_for_fuel(s, fuel)
+            if amt is None:
+                continue
+            lo, hi, kind = amt
+            if kind == "range":
+                continue
+            # 'single' (P2.90) is specific enough to trust when the sentence
+            # is dated or marked as announced/implemented; 'up_to' needs the
+            # same — undated, unmarked figures are usually recaps or nav junk
+            if not (has_date or marked):
+                continue
+            v = hi if kind == "up_to" else lo
+            rows.append({"effective_date": tue, "fuel": fuel,
+                         "delta": round(sign * v, 2),
+                         "quote": re.sub(r"\s+", " ", s).strip()[:200]})
+    return rows
+
+
+LABELS = ROOT / "data" / "raw" / "doe_adjustments.csv"
+
+
+def write_labels(cands: list[dict]) -> int:
+    """Aggregate per-article label candidates into doe_adjustments.csv.
+
+    Multiple outlets report the same adjustment — keep the largest cluster
+    of agreeing values (±0.20) so one sloppy parse can't corrupt the label.
+    Rows are tagged
+    source_pdf='newswk:...' and lose to any authoritative (DOE PDF/press/CMS)
+    row for the same key (enforced in build_panel and here on rewrite).
+    """
+    if not cands:
+        return 0
+    df = pd.DataFrame(cands)
+    # market consensus per (forecast_date, fuel) — independent evidence used
+    # to break ties between disagreeing label clusters
+    cons = {}
+    if OUT.exists():
+        for _, r in pd.read_csv(OUT).iterrows():
+            cons.setdefault(pd.Timestamp(r["forecast_date"]), {})[r["fuel"]] = (
+                float(r["est_delta_low"]), float(r["est_delta_high"]))
+    agg_rows = []
+    for (tue, fuel), g in df.groupby(["effective_date", "fuel"]):
+        # cluster values within 0.20 — outlets report the same adjustment,
+        # so the biggest agreeing cluster wins; ties break toward the
+        # market-consensus range, then toward the median
+        vals = sorted(g["delta"].unique())
+        med = float(g["delta"].median())
+        cb = cons.get(pd.Timestamp(tue), {}).get(fuel)
+        best, best_key = None, None
+        for v in vals:
+            cg = g[(g["delta"] - v).abs() <= 0.20]
+            mean = float(cg["delta"].mean())
+            cdist = 0.0
+            if cb:
+                lo, hi = cb
+                if mean < lo - 0.15:
+                    cdist = lo - 0.15 - mean
+                elif mean > hi + 0.15:
+                    cdist = mean - (hi + 0.15)
+            key = (cg["source"].nunique(), -cdist, -abs(mean - med))
+            if best_key is None or key > best_key:
+                best_key, best = key, cg
+        agg_rows.append({
+            "effective_date": tue, "fuel": fuel,
+            "delta_php_l": round(float(best["delta"].mean()), 2),
+            "source_pdf": "newswk:" + "+".join(sorted(g["source"].unique()))[:120],
+        })
+    agg = pd.DataFrame(agg_rows)
+    if LABELS.exists():
+        old = pd.read_csv(LABELS, parse_dates=["effective_date"])
+    else:
+        old = pd.DataFrame(columns=["effective_date", "fuel",
+                                    "delta_php_l", "source_pdf"])
+    new_keys = set(zip(agg["effective_date"], agg["fuel"]))
+    is_nw = old["source_pdf"].astype(str).str.startswith("newswk:")
+    # refresh: drop stale newswk rows for keys we're rewriting
+    old = old[~(is_nw & old.apply(
+        lambda r: (r["effective_date"], r["fuel"]) in new_keys, axis=1))]
+    merged = pd.concat([old, agg], ignore_index=True)
+    merged["_auth"] = (~merged["source_pdf"].astype(str)
+                       .str.startswith("newswk:")).astype(int)
+    merged = (merged.sort_values(["effective_date", "fuel", "_auth"],
+                                 ascending=[True, True, False], kind="stable")
+              .drop_duplicates(subset=["effective_date", "fuel"], keep="first")
+              .drop(columns="_auth")
+              .sort_values(["effective_date", "fuel"])
+              .reset_index(drop=True))
+    merged.to_csv(LABELS, index=False)
+    return len(agg)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=10)
@@ -347,7 +601,8 @@ def main() -> int:
     print(f"{len(items)} RSS items, {len(cand)} fuel-related candidates")
 
     rows = []
-    for it in cand[:15]:
+    label_cands = []
+    for it in cand[:25]:
         real = resolve_link(it["link"])
         if not real or not any(o in real for o in PH_OUTLETS):
             print(f"  [skip] unresolved/non-PH: {it['title'][:70]}")
@@ -357,12 +612,15 @@ def main() -> int:
         except Exception as e:
             print(f"  [err] {real}: {e}")
             continue
-        fc = extract_forecast(text)
+        outlet = re.sub(r"https?://(www\.)?", "", real).split("/")[0]
+        fc = extract_forecast(text, pub=it["pub"])
+        for lr in extract_labels(text, it["title"], it["pub"]):
+            lr["source"] = outlet
+            label_cands.append(lr)
         if not fc:
             print(f"  [skip] no forecast deltas: {it['title'][:70]}")
             continue
         tue = next_tuesday(it["pub"])
-        outlet = re.sub(r"https?://(www\.)?", "", real).split("/")[0]
         for fuel, (lo, hi, quote) in fc.items():
             rows.append({
                 "forecast_date": str(tue.date()), "fuel": fuel,
@@ -371,6 +629,10 @@ def main() -> int:
                 "quote": quote, "note": "auto-parsed", "url": real})
         print(f"  [+] {tue.date()} {dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())} <- {it['title'][:60]}")
         time.sleep(1.0)
+
+    n_lab = write_labels(label_cands)
+    if n_lab:
+        print(f"wrote {n_lab} news-reported label rows -> {LABELS}")
 
     if not rows:
         print("no new estimates")

@@ -71,6 +71,15 @@ def main() -> None:
     doe["effective_date"] = pd.to_datetime(doe["effective_date"])
     doe = doe.rename(columns={"delta_php_l": "y_delta"})
 
+    # news-reported labels (newswk:*) are stopgaps until the official DOE
+    # notice arrives — authoritative rows always win on conflict
+    doe["_auth"] = (~doe["source_pdf"].astype(str)
+                    .str.startswith("newswk:")).astype(int)
+    doe = (doe.sort_values(["effective_date", "fuel", "_auth"],
+                           ascending=[True, True, False], kind="stable")
+             .drop_duplicates(subset=["effective_date", "fuel"], keep="first")
+             .drop(columns="_auth"))
+
     # Pivot to wide: one row per date, gasoline_delta / diesel_delta / ...
     wide = doe.pivot_table(index="effective_date", columns="fuel", values="y_delta", aggfunc="first")
     wide.columns = [f"y_{c}" for c in wide.columns]
