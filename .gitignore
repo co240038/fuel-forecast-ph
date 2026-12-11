@@ -20,3 +20,4 @@ data/raw/doe_notices_wb/
 data/raw/doe_pdf_cache/
 data/.update.lock
 data/logs/
+!data/raw/gaswatch_prices.csv

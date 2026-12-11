@@ -75,6 +75,14 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
   `doe_adjustments.csv` — this fills weeks before DOE posts official PDFs
   (~2-3 week lag). `build_panel.py` prefers non-`newswk:` rows on conflict;
   official sources overwrite stopgaps automatically.
+- **GasWatch PH** (`src/fetch_gaswatch.py`): community fuel-price tracker,
+  kept as its OWN dataset — `data/raw/gaswatch_prices.csv` (long format:
+  week, scope=metro_avg|brand, brand, fuel=diesel|unleaded, price_php_l)
+  built from `js/data.js` PRICE_HISTORY (~12 weeks of station-weighted MM
+  averages + per-brand prices). Its ADVISORIES are also run through
+  `extract_labels`/`write_labels` as `newswk:gaswatchph` rows — they lose
+  to official DOE rows on conflict, so they only fill gaps. Not part of
+  market_estimates (those are forecasts; GasWatch is actuals).
 - **Effective dates are Tuesdays.** Old notices state Mon–Sun coverage weeks;
   `parse_effective_date` bumps a Monday range-start to the following Tuesday.
   `src/normalize_labels.py` was a one-off migration that fixed ~200 mislabeled

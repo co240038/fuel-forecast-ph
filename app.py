@@ -180,6 +180,16 @@ st.markdown("""
   .score-table .res-miss { color: #d98a7c; font-weight: 600; }
   .score-table .quote-cell { font-size: 0.7rem; color: #8d887c; font-style: italic;
                              max-width: 340px; line-height: 1.5; }
+
+  /* gaswatch pump prices */
+  .gaswatch-stat .gs-l { font-size: 0.62rem; letter-spacing: 0.12em;
+                         text-transform: uppercase; color: #6b675f; }
+  .gaswatch-stat .gs-v { font-family: 'IBM Plex Mono', monospace;
+                         font-size: 1.5rem; font-weight: 600; color: #e8e4d8;
+                         font-variant-numeric: tabular-nums; margin-top: 0.2rem; }
+  .gaswatch-stat .gs-u { font-size: 0.75rem; color: #8a8578; font-weight: 400; }
+  .gaswatch-stat .gs-d { font-family: 'IBM Plex Mono', monospace;
+                         font-size: 0.68rem; margin-top: 0.15rem; min-height: 0.9rem; }
   .callout li b { color: #d8d4c8; font-weight: 600; }
   .callout .mono { color: #c8a24a; }
 
@@ -458,6 +468,75 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                 f'{info["n_train_weeks"]} weeks trained · {hl_txt}{va_txt} · '
                 f'directional confidence, not certainty</div>',
                 unsafe_allow_html=True)
+
+# ---------- gaswatch pump prices ----------
+GW_CSV = ROOT / "data" / "raw" / "gaswatch_prices.csv"
+if GW_CSV.exists():
+    gw = pd.read_csv(GW_CSV)
+    avg = (gw[gw["scope"] == "metro_avg"]
+           .pivot_table(index="week", columns="fuel",
+                        values="price_php_l", aggfunc="last")
+           .sort_index())
+    if len(avg):
+        wk = str(avg.index[-1])
+        wk_lbl = pd.Timestamp(wk).strftime("%b %d")
+
+        def _stat(col, name):
+            cur = avg[col].iloc[-1] if col in avg else None
+            if cur is None or pd.isna(cur):
+                return ""
+            d = ""
+            if len(avg) > 1:
+                old = avg[col].iloc[-2]
+                if pd.notna(old):
+                    d = (f'<span class="gaswatch-d " '
+                         f'style="color:{"#8fc79b" if cur-old<0 else "#d98a7c"}">'
+                         f'{cur-old:+.2f} w/w</span>')
+            return (f'<div class="gaswatch-stat"><div class="gs-l">{name}</div>'
+                    f'<div class="gs-v">₱{cur:.2f}<span class="gs-u">/L</span></div>'
+                    f'<div class="gs-d">{d}</div></div>')
+
+        chart_df = (avg.reset_index()
+                    .assign(week=lambda d: pd.to_datetime(d["week"]))
+                    .melt("week", var_name="fuel", value_name="price"))
+        chart_df["fuel"] = chart_df["fuel"].map(
+            {"diesel": "Diesel", "unleaded": "Unleaded 91"})
+        gchart = (alt.Chart(chart_df)
+                  .mark_line(point=True, strokeWidth=2)
+                  .encode(x=alt.X("week:T", title=None,
+                                  axis=alt.Axis(format="%b %d", labelAngle=0)),
+                          y=alt.Y("price:Q", title="₱/L", axis=alt.Axis(format="$.2f")),
+                          color=alt.Color("fuel:N",
+                                          scale=alt.Scale(
+                                              domain=["Diesel", "Unleaded 91"],
+                                              range=["#d98a7c", "#7fa8c9"]),
+                                          legend=alt.Legend(title=None)),
+                          tooltip=[alt.Tooltip("week:T", format="%b %d, %Y"),
+                                   "fuel:N", alt.Tooltip("price:Q", format="$.2f")])
+                  .properties(height=180)
+                  .configure_view(strokeWidth=0)
+                  .configure_axis(gridColor="#23262d", domainColor="#2a2d34",
+                                  tickColor="#2a2d34", labelColor="#8a8578")
+                  .configure_legend(labelColor="#b5b1a8", titleColor="#8a8578"))
+        st.markdown(
+            '<div class="section-label">Pump prices · GasWatch PH</div>',
+            unsafe_allow_html=True)
+        with st.container(border=True):
+            hc1, hc2 = st.columns([3, 2], gap="medium")
+            with hc1:
+                st.markdown(
+                    '<div style="display:flex;gap:2rem;flex-wrap:wrap">'
+                    + _stat("diesel", "Diesel · Metro Manila avg")
+                    + _stat("unleaded", "Unleaded 91 · Metro Manila avg")
+                    + '</div>'
+                    f'<div class="card-foot" style="padding-top:0.6rem">'
+                    f'week of {wk_lbl} · station-weighted average · '
+                    f'<a href="https://gaswatchph.com/" target="_blank" '
+                    f'rel="noopener" style="color:#c8a24a">open live station '
+                    f'map ↗</a></div>',
+                    unsafe_allow_html=True)
+            with hc2:
+                st.altair_chart(gchart, width="stretch")
 
 # ---------- scorecard ----------
 st.markdown('<div class="section-label">Forecast scorecard</div>',

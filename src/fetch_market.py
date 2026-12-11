@@ -89,13 +89,14 @@ SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebri
 # word boundaries are REQUIRED: "increase"/"decrease" contain "ease",
 # "surprise" contains "rise" — without \b every hike sentence also counts
 # as a rollback and gets skipped or mis-parsed
-DIRECTION_DOWN = re.compile(r"\b(rollback|roll back|decrease|decline|drop|"
-                            r"ease|reduce|lower|cuts?|slashed|cheaper|fall|"
-                            r"go(?:es)? down|going down|dip|retreat|"
-                            r"down(?!\s+to))\b", re.I)
-DIRECTION_UP = re.compile(r"\b(hike|increase|rise|raise|go up|going up|"
-                          r"climb|surge|jump|soar|more expensive|higher|"
-                          r"up(?!\s+to))\b", re.I)
+DIRECTION_DOWN = re.compile(r"\b(rollback|roll back|decrease|decline|drops?|"
+                            r"ease|eases|reduce|lower|cuts?|slashed|cheaper|"
+                            r"falls?|fall|go(?:es)? down|going down|dips?|"
+                            r"retreat|fell|fallen)\b", re.I)
+DIRECTION_UP = re.compile(r"\b(hike|hikes|increase|increases|rise|rises|"
+                          r"raise|raises|go up|going up|climb|climbs|surge|"
+                          r"surges|jump|jumps|soar|soars|gains?|more "
+                          r"expensive|higher|up(?!\s+to))\b", re.I)
 FUEL_RE = re.compile(r"gasoline|diesel|kerosene", re.I)
 
 # sentences that describe a MODIFIER of an estimate ("temper the expected

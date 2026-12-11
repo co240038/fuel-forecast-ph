@@ -27,6 +27,7 @@ STEPS = [
     ["src/fetch_doe.py"],
     ["src/fetch_doe_press.py"],
     ["src/fetch_market.py"],
+    ["src/fetch_gaswatch.py"],
     ["src/fetch_bsp_fx.py"],
     ["src/fetch_eia.py"],
     ["src/fetch_worldbank.py"],
