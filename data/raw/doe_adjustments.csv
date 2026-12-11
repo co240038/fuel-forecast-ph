@@ -597,9 +597,8 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-09-15,diesel,4.31,Prior_Notice_on_LF_Price_Adjustment_15-21_Sep_2026.pdf
 2026-09-15,gasoline,5.68,Prior_Notice_on_LF_Price_Adjustment_15-21_Sep_2026.pdf
 2026-09-15,kerosene,4.62,Prior_Notice_on_LF_Price_Adjustment_15-21_Sep_2026.pdf
-2026-09-22,diesel,8.82,Website_Posting_itmsfuel_Sep_22-28.pdf
+2026-09-22,diesel,6.47,Website_Posting_itmsfuel_Sep_22-28.pdf
 2026-09-22,gasoline,4.88,Website_Posting_itmsfuel_Sep_22-28.pdf
-2026-09-22,kerosene,6.47,Website_Posting_itmsfuel_Sep_22-28.pdf
 2026-09-29,diesel,-7.57,Website_Posting_itmsfuel_Sep_29-Oct_5.pdf
 2026-09-29,gasoline,-0.24,Website_Posting_itmsfuel_Sep_29-Oct_5.pdf
 2026-09-29,kerosene,-5.85,Website_Posting_itmsfuel_Sep_29-Oct_5.pdf
@@ -618,15 +617,17 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-11-03,diesel,-1.0,Price_Adjustment_of_liquid_fuels_Nov_3-9.pdf
 2026-11-03,gasoline,3.5,Price_Adjustment_of_liquid_fuels_Nov_3-9.pdf
 2026-11-03,kerosene,-1.9,Price_Adjustment_of_liquid_fuels_Nov_3-9.pdf
-2026-11-10,diesel,-4.1,Price_Adjustments_Liquid_Fuel_10-16_Nov_2026.pdf
-2026-11-10,gasoline,-16.8,Price_Adjustments_Liquid_Fuel_10-16_Nov_2026.pdf
-2026-11-10,kerosene,-3.7,Price_Adjustments_Liquid_Fuel_10-16_Nov_2026.pdf
+2026-11-10,diesel,-3.7,Price_Adjustments_Liquid_Fuel_10-16_Nov_2026.pdf
+2026-11-10,gasoline,-4.1,Price_Adjustments_Liquid_Fuel_10-16_Nov_2026.pdf
 2026-11-17,diesel,-3.8,Price_Adjustments_Liquid_Fuels_17-23_Nov_2026.pdf
 2026-11-17,gasoline,-1.5,Price_Adjustments_Liquid_Fuels_17-23_Nov_2026.pdf
 2026-11-17,kerosene,-5.8,Price_Adjustments_Liquid_Fuels_17-23_Nov_2026.pdf
-2026-11-24,diesel,-2.6,news:doe-press-release-2026-11-22
-2026-11-24,gasoline,-3.0,news:doe-press-release-2026-11-22
-2026-11-24,kerosene,-1.6,news:doe-press-release-2026-11-22
+2026-11-24,diesel,-2.6,Liquid_Fuels_Price_Adjustment_for_24_to_25_November_2026.pdf
+2026-11-24,gasoline,-3.0,Liquid_Fuels_Price_Adjustment_for_24_to_25_November_2026.pdf
+2026-11-24,kerosene,-1.6,Liquid_Fuels_Price_Adjustment_for_24_to_25_November_2026.pdf
 2026-12-01,diesel,-1.6,news:dec1-range-doe (lower bound; DOE range -1.60 to -3.10)
 2026-12-01,gasoline,-2.4,news:dec1-range-doe (lower bound; DOE range -2.40 to -3.90)
 2026-12-01,kerosene,-1.5,news:dec1-range-doe (lower bound; DOE range -1.50 to -3.00)
+2026-12-08,diesel,1.3,newswk:philnews.ph+tribune.net.ph
+2026-12-08,gasoline,2.9,newswk:philnews.ph+tribune.net.ph
+2026-12-08,kerosene,0.65,newswk:gmanetwork.com+pna.gov.ph
