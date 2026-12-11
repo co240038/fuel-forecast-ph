@@ -209,9 +209,12 @@ with hc2:
     chip_html = "".join(
         f'<span class="chip"><span class="k">{k}</span>'
         f'<span class="v">{v}</span></span>' for k, v in chips)
-    if age_days > 8:
+    sync_age = (pd.Timestamp.now() - panel_mtime).days
+    if sync_age > 4 or age_days > 8:
+        why = (f"sync overdue ({sync_age}d)" if sync_age > 4
+               else "data may be stale")
         chip_html += ('<span class="chip warn"><span class="k">status</span>'
-                      '<span class="v">data may be stale</span></span>')
+                      f'<span class="v">{why}</span></span>')
     st.markdown(f'<div class="chip-row">{chip_html}</div>', unsafe_allow_html=True)
 
 if update_clicked:

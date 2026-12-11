@@ -9,12 +9,19 @@ on:
     - cron: "0 1 * * *" # 09:00 Asia/Manila (UTC+8)
   workflow_dispatch:
 
+# never run two refreshes at once — the local scheduled task can push
+# while this is running; weekly_update.py rebases/merges around that
+concurrency:
+  group: weekly-update
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 

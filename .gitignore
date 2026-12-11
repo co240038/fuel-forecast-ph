@@ -18,3 +18,5 @@ data/raw/doe_notices_cms/
 data/raw/doe_notices_news/
 data/raw/doe_notices_wb/
 data/raw/doe_pdf_cache/
+data/.update.lock
+data/logs/

@@ -31,10 +31,18 @@ Data refresh is automatic via TWO independent paths:
    `data/task_fuel_update.xml`). Backup path.
 
 `weekly_update.py` commits + pushes refreshed `data/` by default
-(`--no-push` opts out) and rebases before pushing so the two paths can't
-wedge each other; commits are authored as `co240038` via per-command
-`-c` flags, never git config. The dashboard's **Update data** button runs
-the same script manually (cloud runs can't push — no credentials).
+(`--no-push` opts out); commits are authored as `co240038` via per-command
+`-c` flags, never git config. Before pushing it rebases onto
+`origin/master`; if that conflicts (Actions and the PC task fetched
+different rows the same day) it soft-resets onto the remote tip,
+union-merges the append-only CSVs (`doe_adjustments.csv`,
+`market_estimates.csv`), rebuilds the panel and recommits — it can never
+be left in a wedged rebase. A lockfile (`data/.update.lock`, gitignored,
+3h stale timeout) prevents concurrent local runs; a push failure exits
+non-zero so the Actions run shows red. The dashboard's **Update data**
+button runs the same script manually (cloud runs can't push — no
+credentials). The app shows a "sync overdue" chip if the panel hasn't
+been rebuilt in >4 days, i.e. both automation paths are dead.
 
 ## Known limitations / next steps
 

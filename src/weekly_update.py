@@ -9,8 +9,10 @@ Safe to run repeatedly: PDFs/articles are cached under data/raw/.
 Usage:  .venv312/Scripts/python.exe src/weekly_update.py [--no-push]
 """
 import argparse
+import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -18,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PY = sys.executable
 LOG_DIR = ROOT / "data" / "logs"
 LOG_FILE = LOG_DIR / "weekly_update.log"
+LOCK_FILE = ROOT / "data" / ".update.lock"
+LOCK_STALE_S = 3 * 3600
 
 STEPS = [
     ["src/fetch_doe.py"],
@@ -31,6 +35,11 @@ STEPS = [
 
 GIT_IDENT = ["-c", "user.name=co240038",
              "-c", "user.email=co240038@users.noreply.github.com"]
+
+# Append-only CSVs that both this script and GitHub Actions can extend on
+# the same day — on a rebase conflict these get union-merged so neither
+# side's rows are lost.
+APPEND_CSVS = ["data/raw/doe_adjustments.csv", "data/raw/market_estimates.csv"]
 
 
 class _Tee:
@@ -53,23 +62,94 @@ def _git(*args: str) -> int:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def push_data() -> None:
-    """Commit refreshed data/ files and push — keeps Streamlit Cloud in sync."""
+def _union_csv(rel: str) -> None:
+    """Merge origin/master's version of an append-only CSV into the
+    worktree file — worktree rows first, then remote-only rows."""
+    p = ROOT / rel
+    if not p.exists():
+        return
+    try:
+        remote = subprocess.check_output(
+            ["git", "show", f"origin/master:{rel}"], cwd=ROOT,
+            text=True, stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        return
+    lines = p.read_text(encoding="utf-8").splitlines()
+    if not lines:
+        return
+    seen = set(lines[1:])
+    extra = [l for l in remote.splitlines()[1:] if l and l not in seen]
+    if extra:
+        p.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+
+
+def _push_failed() -> int:
+    print("git push failed — commit is local, will retry next run",
+          file=sys.stderr)
+    return 1
+
+
+def push_data() -> int:
+    """Commit refreshed data/ files and push — keeps Streamlit Cloud in sync.
+
+    Rebases onto origin/master first (GitHub Actions may have pushed its own
+    refresh while this run was fetching). If the rebase conflicts, every
+    data/ file is regenerable, so instead of hand-resolving we soft-reset
+    onto the remote tip, union the append-only CSVs, rebuild the panel and
+    recommit — nothing is ever left in a wedged rebase state.
+    """
     _git("add", "data/")
     if _git("diff", "--cached", "--quiet") == 0:
         print("no data changes to commit")
-        return
-    rc = _git(*GIT_IDENT, "commit", "-m", "Weekly data refresh")
-    if rc != 0:
+        return 0
+    if _git(*GIT_IDENT, "commit", "-m", "Weekly data refresh") != 0:
         print("git commit failed — data updated locally only", file=sys.stderr)
-        return
-    # rebase onto remote first — GitHub Actions may have pushed its own
-    # refresh while this run was fetching
-    _git("pull", "--rebase", "--autostash")
-    if _git("push") == 0:
-        print("data refresh committed and pushed")
-    else:
-        print("git push failed — commit is local, push manually", file=sys.stderr)
+        return 1
+    _git("fetch", "origin")
+    if _git("rev-parse", "--verify", "origin/master") != 0:
+        return 0 if _git("push", "-u", "origin", "master") == 0 else _push_failed()
+    if _git("rebase", "origin/master") == 0:
+        return 0 if _git("push", "origin", "HEAD") == 0 else _push_failed()
+    print("rebase conflict — rebuilding on top of remote tip",
+          file=sys.stderr)
+    _git("rebase", "--abort")
+    _git("reset", "--soft", "origin/master")
+    for rel in APPEND_CSVS:
+        _union_csv(rel)
+    if subprocess.call([str(PY), "src/build_panel.py"], cwd=ROOT) != 0:
+        print("panel rebuild after merge failed", file=sys.stderr)
+        return 1
+    _git("add", "data/")
+    if _git("diff", "--cached", "--quiet") == 0:
+        print("merged state identical to remote — nothing to push")
+        return 0
+    if _git(*GIT_IDENT, "commit", "-m",
+            "Weekly data refresh (merged with concurrent remote update)") != 0:
+        return 1
+    if _git("push", "origin", "HEAD") == 0:
+        print("data refresh committed and pushed (merged remote update)")
+        return 0
+    return _push_failed()
+
+
+def _acquire_lock() -> bool:
+    """Single-instance guard — the scheduled task, the dashboard button and
+    a manual run must not fetch/commit concurrently."""
+    try:
+        fd = os.open(LOCK_FILE, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        try:
+            if time.time() - LOCK_FILE.stat().st_mtime > LOCK_STALE_S:
+                LOCK_FILE.unlink()
+                return _acquire_lock()
+        except OSError:
+            pass
+        return False
+    except OSError:
+        return True  # can't create the lock — don't block the update
 
 
 def main() -> int:
@@ -85,6 +165,19 @@ def main() -> int:
     sys.stdout = _Tee(sys.__stdout__, log)
     sys.stderr = _Tee(sys.__stderr__, log)
 
+    if not _acquire_lock():
+        print("another weekly_update is already running — exiting")
+        return 0
+    try:
+        return _run(args)
+    finally:
+        try:
+            LOCK_FILE.unlink()
+        except OSError:
+            pass
+
+
+def _run(args) -> int:
     failed = []
     for step in STEPS:
         print(f"\n=== {' '.join(step)} ===")
@@ -96,9 +189,11 @@ def main() -> int:
         print(f"\nweekly_update finished with failures: {failed}", file=sys.stderr)
     print("\nweekly_update complete")
 
-    if "src/build_panel.py" not in failed and not args.no_push:
-        push_data()
-    return 0 if "src/build_panel.py" not in failed else 1
+    if "src/build_panel.py" in failed:
+        return 1
+    if not args.no_push:
+        return push_data()
+    return 0
 
 
 if __name__ == "__main__":
