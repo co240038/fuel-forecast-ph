@@ -202,7 +202,8 @@ with hc2:
     chips = [
         ("next adjustment", f"{next_tue:%a, %b %d}"),
         ("data as of", f"{last_date:%b %d, %Y} · {age_days}d ago"),
-        ("auto-refresh", "10 min"),
+        ("data sync", "daily 9:00 AM"),
+        ("page refresh", "10 min"),
         ("last synced", f"{panel_mtime:%b %d, %H:%M}"),
     ]
     chip_html = "".join(
