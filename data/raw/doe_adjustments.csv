@@ -628,6 +628,6 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-12-01,diesel,-1.6,news:dec1-range-doe (lower bound; DOE range -1.60 to -3.10)
 2026-12-01,gasoline,-2.4,news:dec1-range-doe (lower bound; DOE range -2.40 to -3.90)
 2026-12-01,kerosene,-1.5,news:dec1-range-doe (lower bound; DOE range -1.50 to -3.00)
-2026-12-08,diesel,1.3,newswk:philnews.ph+tribune.net.ph
-2026-12-08,gasoline,2.9,newswk:philnews.ph+tribune.net.ph
+2026-12-08,diesel,1.3,newswk:philnews.ph
+2026-12-08,gasoline,2.9,newswk:philnews.ph
 2026-12-08,kerosene,0.65,newswk:gmanetwork.com+pna.gov.ph
