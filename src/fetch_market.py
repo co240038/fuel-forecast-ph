@@ -66,11 +66,21 @@ DIRECT_FEEDS = [
     # Rappler
     "https://www.rappler.com/business/feed/",
     "https://www.rappler.com/nation/feed/",
+    # Bulatlat / SunStar / PressOne / BusinessWorld / Mindanews / Newsline
+    "https://www.bulatlat.com/feed/",
+    "https://www.sunstar.com.ph/feed",
+    "https://pressone.ph/feed/",
+    "https://www.bworldonline.com/feed/",
+    "https://www.mindanews.com/feed/",
+    "https://newsline.ph/feed/",
 ]
 
 PH_OUTLETS = ("gmanetwork.com", "philstar.com", "mb.com.ph", "manilabulletin.com",
               "pna.gov.ph", "businessworld.ph", "tribune.net.ph",
-              "philnews.ph", "news.abs-cbn.com", "inquirer.net", "rappler.com")
+              "philnews.ph", "news.abs-cbn.com", "inquirer.net", "rappler.com",
+              "bulatlat.com", "sunstar.com.ph", "pressone.ph",
+              "bworldonline.com", "mindanews.com", "newsline.ph",
+              "tempo.com.ph", "onenews.ph")
 SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebrity|"
                   r"showbiz|movie|song|concert|sport|basketball|box office|"
                   r"price tracker|price monitor|"
@@ -81,10 +91,73 @@ SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebri
 # as a rollback and gets skipped or mis-parsed
 DIRECTION_DOWN = re.compile(r"\b(rollback|roll back|decrease|decline|drop|"
                             r"ease|reduce|lower|cuts?|slashed|cheaper|fall|"
-                            r"go(?:es)? down|going down|dip|retreat)\b", re.I)
+                            r"go(?:es)? down|going down|dip|retreat|"
+                            r"down(?!\s+to))\b", re.I)
 DIRECTION_UP = re.compile(r"\b(hike|increase|rise|raise|go up|going up|"
-                          r"climb|surge|jump|soar|more expensive|higher)\b", re.I)
+                          r"climb|surge|jump|soar|more expensive|higher|"
+                          r"up(?!\s+to))\b", re.I)
 FUEL_RE = re.compile(r"gasoline|diesel|kerosene", re.I)
+
+# sentences that describe a MODIFIER of an estimate ("temper the expected
+# diesel rollback by P0.15") — the amount is an offset, not the adjustment
+MODIFIER = re.compile(
+    r"(temper\w*|offset\w*|trim\w*|shave\w*|soften\w*|eas\w*\s+off|"
+    r"reduce[sd]?|cut(?:s)?\s+(?:the\s+)?(?:expected|forecast)).{0,50}"
+    r"\bby\b", re.I)
+
+
+def _amt_span_for_fuel(s: str, fuel: str):
+    """-> (start, end) char span of the amount bound to THIS fuel mention,
+    or None. Mirrors _amt_for_fuel's two binding patterns."""
+    m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
+                  r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
+    if m:
+        amt = _amounts_in(m.group(0))
+        if amt and amt[1] <= MAX_ADJ:
+            return m.span()
+    fm = re.search(fuel, s, re.I)
+    if not fm:
+        return None
+    ms = _amount_matches(s[fm.end():fm.end() + 150])
+    if not ms:
+        return None
+    m = min(ms, key=lambda x: x[0])
+    if m[3] <= MAX_ADJ:
+        return (fm.end() + m[0], fm.end() + m[1])
+    return None
+
+
+def _fuel_direction(s: str, fuel: str):
+    """Direction bound to THIS fuel's amount: -1 down, +1 up, None ambiguous.
+
+    Bullet lists mix directions per fuel ('Gasoline - up P0.13 ... Diesel -
+    down P3.90') with no punctuation between clauses, so direction is the
+    directional word NEAREST the amount _amt_for_fuel binds to this fuel.
+    A capped 'up to P<x>' with no direction word still means an increase
+    ('rollback of up to' already has its direction word)."""
+    sp = _amt_span_for_fuel(s, fuel)
+    if sp is None:
+        return None
+    a0, a1 = sp
+    best = {}
+    for rx, d in ((DIRECTION_DOWN, -1), (DIRECTION_UP, 1)):
+        for m in rx.finditer(s):
+            gap = max(0, a0 - m.end(), m.start() - a1)
+            if gap <= 120 and (d not in best or gap < best[d]):
+                best[d] = gap
+    if set(best) == {-1}:
+        return -1
+    if set(best) == {1}:
+        return 1
+    if not best:
+        pre = s[max(0, a0 - 30):a0]
+        if re.search(r"up\s+to\s*(?:₱|P\.?|PHP\s*)?$", pre, re.I):
+            return 1
+        return None
+    # both directions nearby — the clearly nearer one wins, else ambiguous
+    (dd, gd), (du, gu) = sorted(((d, g) for d, g in best.items()),
+                                key=lambda x: x[1])
+    return dd if gd * 2 <= gu else None
 
 
 def next_tuesday(pub) -> pd.Timestamp:
@@ -192,6 +265,8 @@ PAST_REF = re.compile(
     r"last week|previous|earlier|followed|prior|ytd|year-to-date|cumulative|"
     r"net (increase|decrease)|total (increase|decrease)|implemented|"
     r"since the (conflict|war|start)|"
+    r"remained\s+(?:lower|higher)\s+than|levels?\s+before\s+the|"
+    r"before\s+the\s+\w+\s+rollbacks?|"
     r"[–—-]\s*rollback\s+P\d", re.I)  # '– rollback P1.50' recap-table style
 
 MONTHS3 = {m: i + 1 for i, m in enumerate(
@@ -397,7 +472,8 @@ def _amt_for_fuel(s: str, fuel: str):
     return None
 
 
-def extract_forecast(text: str, pub=None) -> dict[str, tuple[float, float, str]]:
+def extract_forecast(text: str, pub=None,
+                     require_mark: bool = False) -> dict[str, tuple[float, float, str]]:
     """Extract projected per-fuel deltas -> {fuel: (low, high, quote)}.
 
     Sentence-scoped: amounts are only taken from sentences that contain a
@@ -416,7 +492,9 @@ def extract_forecast(text: str, pub=None) -> dict[str, tuple[float, float, str]]
     out: dict[str, tuple[float, float, str]] = {}
     sents = []
     for s in _sentences(text):
-        if PAST_REF.search(s):
+        if PAST_REF.search(s) or MODIFIER.search(s):
+            continue
+        if require_mark and not FORECAST_MARK.search(s):
             continue
         if pub_d is not None and not re.search(r"next week|coming|upcoming", s, re.I):
             dates = _explicit_dates(s, pub_d)
@@ -434,15 +512,14 @@ def extract_forecast(text: str, pub=None) -> dict[str, tuple[float, float, str]]
             if fuel not in s.lower() or len(s) > 800:
                 # >800 chars = nav/tag run-on sentences, not article body
                 continue
-            down = bool(DIRECTION_DOWN.search(s))
-            up = bool(DIRECTION_UP.search(s))
-            if down == up:
+            d = _fuel_direction(s, fuel)
+            if d is None:
                 continue
             amt = _amt_for_fuel(s, fuel)
             if amt is None:
                 continue
             lo, hi, kind = amt
-            cands.append((KIND_RANK[kind], len(s), s, (lo, hi, kind), down))
+            cands.append((KIND_RANK[kind], len(s), s, (lo, hi, kind), d < 0))
         if not cands:
             continue
         # best = explicit range first, then single, then 'up to'; ties ->
@@ -455,7 +532,8 @@ def extract_forecast(text: str, pub=None) -> dict[str, tuple[float, float, str]]
     return out
 
 
-def extract_labels(text: str, title: str, pub) -> list[dict]:
+def extract_labels(text: str, title: str, pub,
+                   require_date: bool = False) -> list[dict]:
     """Point adjustments reported by news -> DOE-label candidates.
 
     Unlike extract_forecast (ranges = street estimates), labels need the
@@ -474,23 +552,19 @@ def extract_labels(text: str, title: str, pub) -> list[dict]:
     base = _heuristic_tuesday(pub_d)
     rows = []
     for s in _sentences(title + ". " + text):
-        if len(s) > 800 or FORECAST_MARK.search(s):
-            continue
-        down = bool(DIRECTION_DOWN.search(s))
-        up = bool(DIRECTION_UP.search(s))
-        if "⬆" in s or "🔺" in s or "▲" in s:
-            up = True
-        if "⬇" in s or "🔻" in s or "▼" in s:
-            down = True
-        if down == up:
+        if len(s) > 800 or FORECAST_MARK.search(s) or MODIFIER.search(s):
             continue
         tue = _sentence_tuesday(s, base, pub_d)
         if abs((tue - pub_d).days) > 21:
             continue  # stale recap, not a current/recent adjustment
-        sign = -1 if down else 1
         has_date = bool(_explicit_dates(s, pub_d))
         marked = bool(ACTUAL_MARK.search(s))
+        if require_date and not has_date:
+            continue
         for fuel in ("gasoline", "diesel", "kerosene"):
+            d = _fuel_direction(s, fuel)
+            if d is None:
+                continue
             amt = _amt_for_fuel(s, fuel)
             if amt is None:
                 continue
@@ -504,7 +578,7 @@ def extract_labels(text: str, title: str, pub) -> list[dict]:
                 continue
             v = hi if kind == "up_to" else lo
             rows.append({"effective_date": tue, "fuel": fuel,
-                         "delta": round(sign * v, 2),
+                         "delta": round(d * v, 2),
                          "quote": re.sub(r"\s+", " ", s).strip()[:200]})
     return rows
 
@@ -582,6 +656,25 @@ def write_labels(cands: list[dict]) -> int:
     return len(agg)
 
 
+FUELPRICE_URL = "https://www.fuelprice.ph/fuel-price-next-week"
+
+
+def fuelprice_text() -> str | None:
+    """fuelprice.ph's next-week page is server-rendered and packs three
+    things into one document: the coming week's industry estimates, the
+    current week's announced actuals, and several weeks of past adjustments.
+    Returns plain text, or None on failure."""
+    try:
+        r = requests.get(FUELPRICE_URL, headers=UA, timeout=20)
+        if r.status_code != 200:
+            return None
+        h = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", r.text)
+        h = re.sub(r"(?s)<[^>]+>", " ", h)
+        return ihtml.unescape(re.sub(r"\s+", " ", h)).strip()
+    except Exception:
+        return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=10)
@@ -629,6 +722,30 @@ def main() -> int:
                 "quote": quote, "note": "auto-parsed", "url": real})
         print(f"  [+] {tue.date()} {dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())} <- {it['title'][:60]}")
         time.sleep(1.0)
+
+    # fuelprice.ph — dedicated tracker. Its page mixes forecast estimates
+    # with announced actuals, so estimates require forecast wording and
+    # labels require an explicit date (undated sentences resolve to the
+    # wrong week on this page).
+    fp = fuelprice_text()
+    if fp:
+        today = pd.Timestamp.now().normalize()
+        fc = extract_forecast(fp, pub=today, require_mark=True)
+        for lr in extract_labels(fp, "fuelprice.ph weekly tracker", today,
+                                 require_date=True):
+            lr["source"] = "fuelprice.ph"
+            label_cands.append(lr)
+        if fc:
+            tue = next_tuesday(today)
+            for fuel, (lo, hi, quote) in fc.items():
+                rows.append({
+                    "forecast_date": str(tue.date()), "fuel": fuel,
+                    "est_delta_low": round(lo, 2),
+                    "est_delta_high": round(hi, 2),
+                    "source": "fuelprice.ph:next-week",
+                    "quote": quote, "note": "auto-parsed", "url": FUELPRICE_URL})
+            print(f"  [+] {tue.date()} fuelprice.ph "
+                  f"{dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())}")
 
     n_lab = write_labels(label_cands)
     if n_lab:
