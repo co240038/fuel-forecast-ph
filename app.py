@@ -506,14 +506,15 @@ if GW_CSV.exists():
                   .mark_line(point=True, strokeWidth=2)
                   .encode(x=alt.X("week:T", title=None,
                                   axis=alt.Axis(format="%b %d", labelAngle=0)),
-                          y=alt.Y("price:Q", title="₱/L", axis=alt.Axis(format="$.2f")),
+                          y=alt.Y("price:Q", title="₱/L", axis=alt.Axis(format=".2f")),
                           color=alt.Color("fuel:N",
                                           scale=alt.Scale(
                                               domain=["Diesel", "Unleaded 91"],
                                               range=["#d98a7c", "#7fa8c9"]),
                                           legend=alt.Legend(title=None)),
                           tooltip=[alt.Tooltip("week:T", format="%b %d, %Y"),
-                                   "fuel:N", alt.Tooltip("price:Q", format="$.2f")])
+                                   "fuel:N", alt.Tooltip("price:Q", title="₱/L",
+                                                         format=".2f")])
                   .properties(height=180)
                   .configure_view(strokeWidth=0)
                   .configure_axis(gridColor="#23262d", domainColor="#2a2d34",
