@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import html as ihtml
+import json
 import re
 import sys
 import time
@@ -77,7 +78,7 @@ DIRECT_FEEDS = [
 
 PH_OUTLETS = ("gmanetwork.com", "philstar.com", "mb.com.ph", "manilabulletin.com",
               "pna.gov.ph", "businessworld.ph", "tribune.net.ph",
-              "philnews.ph", "news.abs-cbn.com", "inquirer.net", "rappler.com",
+              "philnews.ph", "abs-cbn.com", "inquirer.net", "rappler.com",
               "bulatlat.com", "sunstar.com.ph", "pressone.ph",
               "bworldonline.com", "mindanews.com", "newsline.ph",
               "tempo.com.ph", "onenews.ph")
@@ -92,11 +93,11 @@ SKIP = re.compile(r"obituary|festival|holiday|weather|earthquake|typhoon|celebri
 DIRECTION_DOWN = re.compile(r"\b(rollback|roll back|decrease|decline|drops?|"
                             r"ease|eases|reduce|lower|cuts?|slashed|cheaper|"
                             r"falls?|fall|go(?:es)? down|going down|dips?|"
-                            r"retreat|fell|fallen)\b", re.I)
+                            r"retreat|fell|fallen)\b|⬇|🔽|▼", re.I)
 DIRECTION_UP = re.compile(r"\b(hike|hikes|increase|increases|rise|rises|"
                           r"raise|raises|go up|going up|climb|climbs|surge|"
                           r"surges|jump|jumps|soar|soars|gains?|more "
-                          r"expensive|higher|up(?!\s+to))\b", re.I)
+                          r"expensive|higher|up(?!\s+to))\b|⬆|🔼|▲", re.I)
 FUEL_RE = re.compile(r"gasoline|diesel|kerosene", re.I)
 
 # sentences that describe a MODIFIER of an estimate ("temper the expected
@@ -221,6 +222,63 @@ def rss_items() -> list[dict]:
     return uniq
 
 
+ABS_CBN_AUTHOR = "https://www.abs-cbn.com/author/alvin-elchico"
+
+
+def abs_cbn_author_items() -> list[dict]:
+    """Alvin Elchico's ABS-CBN author page — his 'Oil Price Watch' forecasts
+    are published same-day, hours before Bing indexes them (and ABS-CBN's
+    RSS feeds are bot-blocked). The page is a Next.js app; the article list
+    lives in the __NEXT_DATA__ JSON payload."""
+    try:
+        r = requests.get(ABS_CBN_AUTHOR, timeout=30, headers=UA)
+        r.raise_for_status()
+        m = re.search(
+            r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
+            r.text, re.S)
+        if not m:
+            return []
+        data = json.loads(m.group(1))
+    except Exception:  # noqa: BLE001 - author page is best-effort
+        return []
+
+    def walk(o):
+        if isinstance(o, dict):
+            if "slugline_url" in o and "slugline" in o:
+                yield o
+            for v in o.values():
+                yield from walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from walk(v)
+
+    items, seen = [], set()
+    for it in walk(data):
+        slug = str(it.get("slugline_url") or "")
+        if not slug or slug in seen:
+            continue
+        seen.add(slug)
+        pub = None
+        for k in ("createdDateFull", "updatedDateFull"):
+            try:
+                ts = pd.Timestamp(it.get(k))
+                if ts is not pd.NaT:
+                    pub = ts.tz_convert("UTC") if ts.tzinfo else ts.tz_localize("UTC")
+                    break
+            except Exception:
+                continue
+        items.append({
+            "title": str(it.get("slugline") or it.get("title") or ""),
+            "link": "https://www.abs-cbn.com/" + slug.lstrip("/"),
+            # tags carry fuel keywords even when the title doesn't
+            # ("Oil Price Watch: Fuel price hikes set on December 8")
+            "desc": " ".join(str(it.get(k) or "")
+                             for k in ("abstract", "tags")),
+            "pub": pub, "outlet": "abs-cbn.com", "query": "author-page",
+        })
+    return items
+
+
 def resolve_link(link: str) -> str | None:
     """bing apiclick -> publisher URL (follow redirect)."""
     try:
@@ -245,7 +303,14 @@ def article_text(url: str) -> str:
     r = requests.get(url, timeout=30, headers=UA)
     r.raise_for_status()
     raw = re.sub(r"<script.*?</script>|<style.*?</style>", "", r.text, flags=re.S)
+    # block-level tags are sentence boundaries — without this, outlets like
+    # ABS-CBN (bullets with no terminal periods) glue the whole article into
+    # one >800-char run-on that the forecast parser skips entirely
+    raw = re.sub(r"</(?:p|div|li|h[1-6]|section|article|aside|figcaption|"
+                 r"td|th|ul|ol|blockquote)\s*>", ". ", raw, flags=re.I)
+    raw = re.sub(r"<br\s*/?>", ". ", raw, flags=re.I)
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw))
+    text = ihtml.unescape(text)
     CACHE.mkdir(parents=True, exist_ok=True)
     cache.write_text(text, encoding="utf-8")
     time.sleep(1.0)
@@ -268,6 +333,8 @@ PAST_REF = re.compile(
     r"since the (conflict|war|start)|"
     r"remained\s+(?:lower|higher)\s+than|levels?\s+before\s+the|"
     r"before\s+the\s+\w+\s+rollbacks?|"
+    r"versus|\bvs\.?\b|compared (?:to|with)|pre[- ]war|"
+    r"years? ago|months? ago|"
     r"[–—-]\s*rollback\s+P\d", re.I)  # '– rollback P1.50' recap-table style
 
 MONTHS3 = {m: i + 1 for i, m in enumerate(
@@ -375,7 +442,8 @@ def _sentences(text: str) -> list[str]:
     # fragment, losing the date context for that clause
     text = re.sub(r"\b(jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\.",
                   r"\1", text, flags=re.I)
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    return [s.strip() for s in re.split(r"(?<=[.!?])\s+", text)
+            if s.strip(" .")]
 
 
 def _amounts_in(txt: str):
@@ -473,6 +541,26 @@ def _amt_for_fuel(s: str, fuel: str):
     return None
 
 
+def _merge_bullets(sents: list[str]) -> list[str]:
+    """Glue bare 'Fuel — Px' bullet sentences onto the previous sentence when
+    that sentence carries direction/date context. ABS-CBN lists adjustments
+    as a lead-in plus one bullet per fuel; the bullets alone have amounts but
+    no direction or date words, so per-sentence parsing loses them."""
+    merged = []
+    for s in sents:
+        if (merged and len(s) < 150
+                and re.match(r"^\W*(?:gasoline|diesel|kerosene)\b", s, re.I)
+                and _amount_matches(s)
+                and (DIRECTION_UP.search(merged[-1])
+                     or DIRECTION_DOWN.search(merged[-1])
+                     or FORECAST_MARK.search(merged[-1])
+                     or ACTUAL_MARK.search(merged[-1]))):
+            merged[-1] += " " + s
+        else:
+            merged.append(s)
+    return merged
+
+
 def extract_forecast(text: str, pub=None,
                      require_mark: bool = False) -> dict[str, tuple[float, float, str]]:
     """Extract projected per-fuel deltas -> {fuel: (low, high, quote)}.
@@ -503,6 +591,12 @@ def extract_forecast(text: str, pub=None,
             if dates and max(dates) < pub_d - pd.Timedelta(days=5):
                 continue
         sents.append(s)
+
+    # ABS-CBN style: a direction-marked lead-in ('Estimated price hike for
+    # Dec 8:') followed by fuel bullets ('Diesel — P1.00 - P1.50'). Glue
+    # bare fuel bullets onto the previous context-bearing sentence so its
+    # direction/date words can reach their amounts.
+    sents = _merge_bullets(sents)
 
     KIND_RANK = {"range": 0, "single": 1, "up_to": 2}
     for fuel in ("gasoline", "diesel", "kerosene"):
@@ -551,10 +645,11 @@ def extract_labels(text: str, title: str, pub,
         pub_d = pub_d.tz_localize(None)
     pub_d = pub_d.normalize()
     base = _heuristic_tuesday(pub_d)
+    kept = [s for s in _sentences(title + ". " + text)
+            if not (len(s) > 800 or FORECAST_MARK.search(s)
+                    or MODIFIER.search(s) or PAST_REF.search(s))]
     rows = []
-    for s in _sentences(title + ". " + text):
-        if len(s) > 800 or FORECAST_MARK.search(s) or MODIFIER.search(s):
-            continue
+    for s in _merge_bullets(kept):
         tue = _sentence_tuesday(s, base, pub_d)
         if abs((tue - pub_d).days) > 21:
             continue  # stale recap, not a current/recent adjustment
@@ -681,7 +776,8 @@ def main() -> int:
     ap.add_argument("--days", type=int, default=10)
     args = ap.parse_args()
 
-    items = rss_items()
+    # author-page items first — freshest, straight from the source
+    items = abs_cbn_author_items() + rss_items()
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=args.days)
     cand = []
     for it in items:
@@ -696,7 +792,7 @@ def main() -> int:
 
     rows = []
     label_cands = []
-    for it in cand[:25]:
+    for it in cand[:30]:
         real = resolve_link(it["link"])
         if not real or not any(o in real for o in PH_OUTLETS):
             print(f"  [skip] unresolved/non-PH: {it['title'][:70]}")

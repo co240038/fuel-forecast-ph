@@ -6,7 +6,8 @@ name: Weekly data refresh
 # which retriggers the Streamlit Cloud deployment.
 on:
   schedule:
-    - cron: "0 1 * * *" # 09:00 Asia/Manila (UTC+8)
+    - cron: "0 1,13 * * *" # 09:00 & 21:00 Asia/Manila (UTC+8) — twice daily so
+                           # same-day news (Sun/Mon forecast articles) is caught
   workflow_dispatch:
 
 # never run two refreshes at once — the local scheduled task can push
