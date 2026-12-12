@@ -524,6 +524,10 @@ if GW_CSV.exists():
                   .configure_axis(gridColor="#23262d", domainColor="#2a2d34",
                                   tickColor="#2a2d34", labelColor="#8a8578")
                   .configure_legend(labelColor="#b5b1a8", titleColor="#8a8578"))
+        age = (pd.Timestamp.now().normalize() - pd.Timestamp(wk)).days
+        stale = (' · <span style="color:#d98a7c">upstream data '
+                 f'{age}d old — GasWatch may have stopped updating</span>'
+                 if age > 14 else '')
         st.markdown(
             '<div class="section-label">Pump prices · GasWatch PH</div>',
             unsafe_allow_html=True)
@@ -539,7 +543,7 @@ if GW_CSV.exists():
                     f'week of {wk_lbl} · station-weighted average · '
                     f'<a href="https://gaswatchph.com/" target="_blank" '
                     f'rel="noopener" style="color:#c8a24a">open live station '
-                    f'map ↗</a></div>'
+                    f'map ↗</a>{stale}</div>'
                     '<div style="margin-top:0.7rem;font-size:0.66rem;'
                     'color:#5f5b53;line-height:1.5">'
                     'Prices and history are GasWatch PH\u2019s public data, used '
