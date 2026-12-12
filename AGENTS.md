@@ -90,6 +90,11 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
   Pre-coverage rows (before Sep-2026) get a constant fill with the earliest
   observed level (imputation, no per-row signal); the first coverage week
   itself is NaN-dropped to avoid self-leakage.
+  **Per-fuel scoping** (`predict.py::GW_SCOPE`): each fuel's model only sees
+  its own pump-price signal — gasoline→`gaswatch_unleaded_*`,
+  diesel→`gaswatch_diesel_*`, kerosene→`gaswatch_diesel_*` (no kero series;
+  diesel is the closest distillate). The other fuel's gaswatch columns are
+  dropped from that target's feature set.
 - **Effective dates are Tuesdays.** Old notices state Mon–Sun coverage weeks;
   `parse_effective_date` bumps a Monday range-start to the following Tuesday.
   `src/normalize_labels.py` was a one-off migration that fixed ~200 mislabeled

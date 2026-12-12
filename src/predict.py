@@ -24,13 +24,27 @@ CLASSES = ["hike", "rollback", "flat"]
 TARGETS = {"gasoline": "y_gasoline", "diesel": "y_diesel", "kerosene": "y_kerosene"}
 
 
+# Each fuel's model only sees its OWN pump-price signal — a diesel forecast
+# shouldn't be moved by unleaded (RON91) prices and vice versa. Kerosene has
+# no GasWatch series, so it borrows diesel's as the closest distillate.
+GW_SCOPE = {"y_gasoline": "gaswatch_unleaded",
+            "y_diesel": "gaswatch_diesel",
+            "y_kerosene": "gaswatch_diesel"}
+
+
 def _feature_cols(df: pd.DataFrame, target: str) -> list[str]:
     others = {c for c in df.columns if c.startswith("y_")} - {target}
-    return [
+    cols = [
         c for c in df.columns
         if c != "effective_date" and c != target
         and not any(c == o or c.startswith(o + "_") for o in others)
     ]
+    keep_gw = GW_SCOPE.get(target)
+    if keep_gw:
+        drop_gw = ("gaswatch_diesel" if keep_gw == "gaswatch_unleaded"
+                   else "gaswatch_unleaded")
+        cols = [c for c in cols if not c.startswith(drop_gw)]
+    return cols
 
 
 HALF_LIFE_CANDIDATES = [13.0, 26.0, 52.0, 104.0, np.inf]  # weeks; inf ≈ no decay
