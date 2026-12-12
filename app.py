@@ -698,6 +698,68 @@ with st.container(border=True):
                     'every announced week improves future forecasts.</div>',
                     unsafe_allow_html=True)
 
+# ---------- backtest validation ----------
+st.markdown('<div class="section-label">Model validation · walk-forward backtest</div>',
+            unsafe_allow_html=True)
+HARNESS_JSON = ROOT / "data" / "processed" / "harness_results.json"
+with st.container(border=True):
+    if not HARNESS_JSON.exists():
+        st.markdown(
+            '<div class="empty-state"><span class="ic">⌁</span>'
+            '<div class="t">No backtest results yet</div>'
+            '<div class="d">Run <span class="mono">src/run_harness.py</span> to '
+            'walk-forward the production model against baselines.</div></div>',
+            unsafe_allow_html=True)
+    else:
+        hres = json.loads(HARNESS_JSON.read_text())
+        vrows = []
+        for tgt, variants in hres.items():
+            fuel = tgt.replace("y_", "").capitalize()
+            for vname, r in variants.items():
+                m = r.get("models", {})
+                model, pers, doe = (m.get("model", {}), m.get("persistence", {}),
+                                    m.get("doe-naive", {}))
+                if not model:
+                    continue
+                m_dir = model.get("dir_acc_argmax", model.get("dir_acc", float("nan")))
+                best_base = max(pers.get("dir_acc", 0), doe.get("dir_acc", 0))
+                dm = r.get("dm", {}).get("model", {}).get("persistence")
+                dm_p = dm[1] if dm else float("nan")
+                edge = m_dir - best_base
+                if edge > 0.02 and dm_p < 0.05:
+                    verdict = '<span class="res-ok">edge (sig.)</span>'
+                elif edge > 0.02:
+                    verdict = '<span style="color:#d4a94e">modest edge</span>'
+                elif edge < -0.02:
+                    verdict = '<span class="res-miss">below baseline</span>'
+                else:
+                    verdict = "≈ baseline"
+                vrows.append(
+                    f"<tr><td style='text-transform:capitalize'>{ihtml.escape(fuel)}</td>"
+                    f"<td class='mono'>{ihtml.escape(vname)}</td>"
+                    f"<td class='mono'>{m_dir:.0%}</td>"
+                    f"<td class='mono'>{pers.get('dir_acc', float('nan')):.0%}</td>"
+                    f"<td class='mono'>{doe.get('dir_acc', float('nan')):.0%}</td>"
+                    f"<td class='mono'>{model.get('mae', float('nan')):.2f}</td>"
+                    f"<td class='mono'>{pers.get('mae', float('nan')):.2f}</td>"
+                    f"<td>{verdict}</td></tr>")
+        if vrows:
+            st.markdown(
+                '<div class="score-wrap"><table class="score-table">'
+                '<thead><tr><th>fuel</th><th>setup</th><th>model dir acc</th>'
+                '<th>persistence</th><th>doe-naive</th><th>MAE model</th>'
+                '<th>MAE persist</th><th>verdict</th></tr></thead>'
+                f'<tbody>{"".join(vrows)}</tbody></table></div>',
+                unsafe_allow_html=True)
+            n_folds = max(r.get("n_folds", 0) for v in hres.values() for r in v.values())
+            st.markdown(
+                '<div class="card-foot">Expanding-window walk-forward over '
+                f'up to {n_folds} out-of-sample weeks per fuel. Direction acc = '
+                'argmax-class accuracy; baselines refit each fold. '
+                'Leakage checks: shuffle-label collapse + untouched holdout '
+                '(see harness_results.json).</div>',
+                unsafe_allow_html=True)
+
 # ---------- history ----------
 st.markdown('<div class="section-label">Adjustment history</div>',
             unsafe_allow_html=True)
@@ -786,15 +848,20 @@ st.markdown(f"""
           {panel['effective_date'].max():%b %Y}).</li>
       <li>Features: Brent crude, USD/PHP, World Bank commodity prices,
           GasWatch PH Metro Manila pump prices, calendar effects.</li>
-      <li>Direction accuracy ≈ <b>67%</b> for gasoline vs ≈ 60% persistence
-          baseline.</li>
+      <li>Walk-forward backtest (see above): gasoline direction accuracy
+          ≈ <b>63–65%</b> vs ≈ 58% persistence; diesel ≈ baselines;
+          kerosene trails baselines on direction but wins on magnitude.</li>
     </ul>
   </div>
   <div class="callout">
     <h4>Caveats &amp; limits</h4>
     <ul>
-      <li>Edge over baseline is <b>not yet statistically significant</b>
-          (McNemar p ≈ 0.14); diesel and kerosene are nearer to chance.</li>
+      <li>Edge over baselines is <b>not statistically significant</b>
+          (Diebold-Mariano / McNemar p &gt; 0.05 throughout); treat
+          direction calls as weak-signal guidance.</li>
+      <li>Kerosene's direction model currently underperforms simple
+          baselines out-of-sample — its magnitude estimates are still
+          better than persistence.</li>
       <li>Mid-2026 labels derive partly from news ranges under the
           EO 110 emergency — noisier ground truth.</li>
       <li>“Now” pump prices are national-average estimates anchored to

@@ -35,7 +35,7 @@ def test_diebold_mariano_identical_is_1():
 def test_run_experiment_smoke():
     df = make_synth()
 
-    def factory(Xtr, ytr, Xte, cols):
+    def factory(Xtr, ytr, Xte, cols, train=None, test=None):
         from sklearn.linear_model import LinearRegression
         m = LinearRegression().fit(Xtr[cols], ytr)
         return m.predict(Xte), None

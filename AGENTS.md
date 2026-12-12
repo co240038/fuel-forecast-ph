@@ -57,7 +57,16 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
 - **EIA key required** for Brent/WTI (`src/fetch_eia.py` exits without it).
   Until then the panel has FX + commodities + labels only.
 - `src/features.py` is leakage-safe by construction; `tests/test_features.py`
-  enforces it. Phase-3 harness (baselines, walk-forward, DM test) not built yet.
+  enforces it.
+- **Phase-3 harness exists**: `src/run_harness.py [fuel|all]` walk-forward
+  evaluates the PRODUCTION model (`predict.train_direction_model`, incl.
+  per-fuel GasWatch scoping + recency weighting) vs persistence / zero /
+  train-mean / doe-naive baselines — Diebold-Mariano + McNemar tests,
+  shuffle-label collapse check, untouched holdout. Writes
+  `data/processed/harness_results.json`, which the dashboard renders as the
+  "Model validation" section. Variants: `prod-hl52` (fixed half-life) and
+  `prod-auto` (per-fold half-life tuning on the fold's train tail). Runtime
+  is minutes — run manually, not in CI.
 
 ## Data quirks
 
