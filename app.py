@@ -3,6 +3,7 @@
 Run:  .venv312/Scripts/python.exe -m streamlit run app.py
 """
 import html as ihtml
+import json
 import os
 import subprocess
 import sys
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import altair as alt
 import pandas as pd
+import requests
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
@@ -223,13 +225,15 @@ st.markdown(f'<div class="sub">Forecast for the DOE adjustment effective '
 # ---------- controls + status chips ----------
 hc1, hc2 = st.columns([1, 4])
 with hc1:
-    update_clicked = st.button("Update data", width="stretch",
-                               help="Fetch DOE + market + BSP + EIA, rebuild panel")
+    update_clicked = st.button(
+        "Update data", width="stretch",
+        help="Fetch DOE + market + BSP + EIA, rebuild panel. Runs locally "
+             "only — the scheduled sync handles GitHub/Streamlit Cloud.")
 with hc2:
     chips = [
         ("next adjustment", f"{next_tue:%a, %b %d}"),
         ("data as of", f"{last_date:%b %d, %Y} · {age_days}d ago"),
-        ("data sync", "daily 9:00 AM"),
+        ("data sync", "2× daily · 9AM/9PM PH"),
         ("page refresh", "10 min"),
         ("last synced", f"{panel_mtime:%b %d, %H:%M}"),
     ]
@@ -317,11 +321,40 @@ def feat_label(name: str) -> tuple[str, str]:
     return (name.replace("_", " "), "")
 
 
+@st.cache_data(ttl=21600, show_spinner=False)
+def _fuelprice_latest() -> dict:
+    """Latest city-weighted national pump-price average per fuel, parsed
+    from fuelprice.ph's public history pages — anchors the 'current price'
+    estimate so it tracks reality instead of drifting from a manual base."""
+    out = {}
+    for key, param in [("gasoline", "ron"), ("diesel", "diesel"),
+                       ("kerosene", "kerosene")]:
+        try:
+            r = requests.get(
+                "https://www.fuelprice.ph/fuel-price-history"
+                f"?fuel={param}",
+                headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+            i = r.text.find("var WEEKS")
+            j = r.text.find("];", i)
+            arr = json.loads(r.text[r.text.find("=", i) + 1:j + 1])
+            wk = [w for w in arr
+                  if not w.get("gap") and w.get("v") is not None][-1]
+            out[key] = (pd.Timestamp(wk["key"]), float(wk["v"]))
+        except Exception:
+            continue
+    return out
+
+
 def est_price(key: str) -> float:
-    """Estimated current pump price (₱/L) = anchor + cumulative deltas since."""
-    base, anchor_date = PRICE_ANCHORS[key]
+    """Estimated current pump price (₱/L) = latest fuelprice.ph national
+    average + cumulative DOE deltas since that week. Falls back to the
+    manual PRICE_ANCHORS base if fuelprice.ph is unreachable."""
     target = f"y_{key}"
-    hist = panel.loc[panel["effective_date"] > anchor_date, ["effective_date", target]].dropna()
+    fp = _fuelprice_latest().get(key)
+    base_date, base = fp if fp is not None else (
+        PRICE_ANCHORS[key][1], PRICE_ANCHORS[key][0])
+    hist = panel.loc[panel["effective_date"] > base_date,
+                     ["effective_date", target]].dropna()
     return base + (float(hist[target].sum()) if len(hist) else 0.0)
 
 

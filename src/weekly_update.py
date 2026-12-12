@@ -39,8 +39,13 @@ GIT_IDENT = ["-c", "user.name=co240038",
 
 # Append-only CSVs that both this script and GitHub Actions can extend on
 # the same day — on a rebase conflict these get union-merged so neither
-# side's rows are lost.
+# side's rows are lost. UNION_KEYS dedupes on the business key (not raw
+# lines) so a row rewritten differently on both sides can't duplicate.
 APPEND_CSVS = ["data/raw/doe_adjustments.csv", "data/raw/market_estimates.csv"]
+UNION_KEYS = {
+    "data/raw/doe_adjustments.csv": ["effective_date", "fuel"],
+    "data/raw/market_estimates.csv": ["forecast_date", "fuel", "source"],
+}
 
 
 class _Tee:
@@ -65,9 +70,10 @@ def _git(*args: str) -> int:
 
 def _union_csv(rel: str) -> None:
     """Merge origin/master's version of an append-only CSV into the
-    worktree file — worktree rows first, then remote-only rows."""
+    worktree file. Worktree rows win key conflicts (this run fetched the
+    freshest data); remote-only keys are appended."""
     p = ROOT / rel
-    if not p.exists():
+    if not p.exists() or rel not in UNION_KEYS:
         return
     try:
         remote = subprocess.check_output(
@@ -75,13 +81,15 @@ def _union_csv(rel: str) -> None:
             text=True, stderr=subprocess.DEVNULL)
     except subprocess.CalledProcessError:
         return
-    lines = p.read_text(encoding="utf-8").splitlines()
-    if not lines:
-        return
-    seen = set(lines[1:])
-    extra = [l for l in remote.splitlines()[1:] if l and l not in seen]
-    if extra:
-        p.write_text("\n".join(lines + extra) + "\n", encoding="utf-8")
+    import io
+
+    import pandas as pd
+    keys = UNION_KEYS[rel]
+    local = pd.read_csv(p, dtype=str).fillna("")
+    rem = pd.read_csv(io.StringIO(remote), dtype=str).fillna("")
+    merged = (pd.concat([local, rem], ignore_index=True)
+              .drop_duplicates(subset=keys, keep="first"))
+    merged.to_csv(p, index=False)
 
 
 def _push_failed() -> int:
