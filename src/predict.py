@@ -22,6 +22,42 @@ from features import build_features, direction_label, driver_stats  # noqa: E402
 
 CLASSES = ["hike", "rollback", "flat"]
 TARGETS = {"gasoline": "y_gasoline", "diesel": "y_diesel", "kerosene": "y_kerosene"}
+MKT_CSV = ROOT / "data" / "raw" / "market_estimates.csv"
+
+
+def _market_consensus(mkt: pd.DataFrame | None, forecast_date,
+                      fuel: str) -> dict | None:
+    """Street consensus for `fuel` in `forecast_date`, leakage-safe.
+
+    Only estimates published within 5 days before the adjustment count —
+    actuals-reports misassigned to this week publish ~7 days early (the day
+    after the PREVIOUS Tuesday) and are filtered out. Rows without a
+    `published` date (pre-column legacy) are kept: they only exist for past
+    weeks where the live forecast can't reach them anyway.
+    """
+    if mkt is None or mkt.empty:
+        return None
+    m = mkt[(mkt["forecast_date"] == str(forecast_date.date()))
+            & (mkt["fuel"] == fuel)]
+    m = m.dropna(subset=["est_delta_low", "est_delta_high"])
+    if m.empty:
+        return None
+    if "published" in m.columns:
+        pub = pd.to_datetime(m["published"], errors="coerce")
+        gap = (pd.Timestamp(forecast_date).normalize()
+               - pub.dt.normalize()).dt.days
+        m = m[gap.isna() | gap.between(0, 5)]
+        if m.empty:
+            return None
+    mids = ((m["est_delta_low"] + m["est_delta_high"]) / 2).astype(float)
+    cons_dir = direction_label(float(mids.median()))
+    dirs = mids.map(lambda v: direction_label(float(v)))
+    n_src = m["source"].astype(str).str.split(":").str[0].nunique()
+    return {"mid": float(mids.median()),
+            "low": float(m["est_delta_low"].min()),
+            "high": float(m["est_delta_high"].max()),
+            "dir": cons_dir, "n_sources": int(n_src),
+            "agreement": float((dirs == cons_dir).mean())}
 
 
 # Each fuel's model only sees its OWN pump-price signal — a diesel forecast
@@ -206,6 +242,12 @@ def predict_next(panel: pd.DataFrame) -> dict:
     df = build_features(ext).sort_values("effective_date").reset_index(drop=True)
     out = {"last_date": str(last_date.date()),
            "forecast_date": str(next_tue.date()), "fuels": {}}
+    mkt = None
+    if MKT_CSV.exists():
+        try:
+            mkt = pd.read_csv(MKT_CSV)
+        except Exception:
+            mkt = None
     for fuel, target in TARGETS.items():
         sub = df.dropna(subset=[target]).reset_index(drop=True)
         if len(sub) < 60:
@@ -228,6 +270,26 @@ def predict_next(panel: pd.DataFrame) -> dict:
         pmap = dict(zip(classes, proba))
         direction = max(pmap, key=pmap.get)
         expected = float(sum(pmap.get(c, 0.0) * means.get(c, 0.0) for c in CLASSES))
+
+        # street-consensus blend: estimates for THIS forecast week are
+        # published before the adjustment, so they're legitimate inputs.
+        # Blend weight grows with the number of independent outlets; the
+        # pre-blend call is kept as model_direction for the scorecard/UI.
+        model_direction = direction
+        model_expected = expected
+        cons = _market_consensus(mkt, next_tue, fuel)
+        if cons is not None:
+            blend_w = min(0.6, 0.2 + 0.1 * cons["n_sources"])
+            peak = 0.6 + 0.3 * cons["agreement"]
+            p_cons = {c: (1 - peak) / 2 for c in CLASSES}
+            p_cons[cons["dir"]] = peak
+            p_final = {c: (1 - blend_w) * pmap.get(c, 0.0) + blend_w * p_cons[c]
+                       for c in CLASSES}
+            s = sum(p_final.values())
+            pmap = {c: v / s for c, v in p_final.items()}
+            direction = max(pmap, key=pmap.get)
+            expected = ((1 - blend_w) * model_expected
+                        + blend_w * cons["mid"])
 
         # feature contributions: sum_c p_c * w_c[f] * z_f
         # w_c = coef row for class c; binary LR stores one row for classes_[1],
@@ -262,6 +324,13 @@ def predict_next(panel: pd.DataFrame) -> dict:
             "tuning_val_accuracy": (None if not np.isfinite(val_acc)
                                     else round(float(val_acc), 3)),
         }
+        if cons is not None:
+            out["fuels"][fuel]["model_direction"] = model_direction
+            out["fuels"][fuel]["market_blend"] = {
+                "weight": round(blend_w, 2), "n_sources": cons["n_sources"],
+                "mid": round(cons["mid"], 2),
+                "low": round(cons["low"], 2), "high": round(cons["high"], 2),
+                "dir": cons["dir"], "agreement": round(cons["agreement"], 2)}
     return out
 
 
@@ -278,15 +347,19 @@ def log_predictions(pred: dict) -> int:
     for fuel, info in pred.get("fuels", {}).items():
         if "direction" not in info:
             continue
+        mb = info.get("market_blend") or {}
         rows.append({
             "forecast_date": fdate,
             "logged_at": pd.Timestamp.now().isoformat(timespec="seconds"),
             "fuel": fuel,
             "direction": info["direction"],
+            "model_dir": info.get("model_direction"),
             "expected_delta": info["expected_delta_php_l"],
             "p_hike": info["probabilities"].get("hike"),
             "p_rollback": info["probabilities"].get("rollback"),
             "p_flat": info["probabilities"].get("flat"),
+            "mkt_weight": mb.get("weight"),
+            "mkt_mid": mb.get("mid"),
         })
     if not rows:
         return 0

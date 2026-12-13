@@ -79,6 +79,20 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
   mode across rows. NOTE: "summary of prior notice" docs with staggered
   per-company multi-day tables (e.g. Sep-22/Nov-10-2026) mis-parse — verify
   against DOE announcements/news before trusting crisis-period rows.
+- **Market-consensus blending** (`predict._market_consensus`): estimates in
+  `market_estimates.csv` for the UPCOMING forecast week are published before
+  the adjustment, so they're legitimate inputs — `predict_next` blends the
+  model's class probabilities toward the street consensus
+  (weight = min(0.6, 0.2 + 0.1·n_sources), peak scaled by directional
+  agreement) and blends expected_delta likewise. The pre-blend call is kept
+  as `model_direction` (scorecard/UI "model differs" tag compares against
+  it); `prediction_log.csv` gained `model_dir`, `mkt_weight`, `mkt_mid`
+  columns so blended vs pure-model accuracy can be compared going forward.
+  Freshness guard: only rows with `published` within 5 days before the
+  adjustment count (filters actuals-reports misassigned to the week);
+  legacy rows without `published` are kept (they only exist for past
+  weeks). `fetch_market.py` now writes `published` (article pubDate) on
+  every new estimate row.
 - **`newswk:*` labels**: `fetch_market.py` also extracts point adjustments
   reported in news (announcements + post-effective-day reports) into
   `doe_adjustments.csv` — this fills weeks before DOE posts official PDFs

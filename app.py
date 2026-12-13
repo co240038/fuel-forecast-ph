@@ -451,7 +451,10 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
             mkt = market_estimate(key, next_tue)
             if mkt:
                 arrow = {"rollback": "↓", "hike": "↑", "flat": "→"}.get(mkt["dir"], "→")
-                agree = mkt["dir"] == d
+                # compare street vs the PRE-BLEND model call — after blending
+                # the headline direction would trivially agree with itself
+                pure_dir = info.get("model_direction", d)
+                agree = mkt["dir"] == pure_dir
                 agree_html = (
                     f'<span class="mkt-agree {"yes" if agree else "no"}">'
                     f'{"model agrees" if agree else "model differs"}</span>')
@@ -465,6 +468,14 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                     links_html = (f'<span class="mkt-link" '
                                   f'style="border-style:dashed">'
                                   f'{ihtml.escape(mkt["source"].split(":")[0])}</span>')
+                blend_html = ""
+                if info.get("market_blend"):
+                    mb = info["market_blend"]
+                    blend_html = (
+                        f'<div style="font-size:0.68rem;color:#8a8578;'
+                        f'margin-top:0.25rem">blended into forecast '
+                        f'({mb["weight"]:.0%} weight · '
+                        f'{mb["n_sources"]} sources)</div>')
                 st.markdown(
                     f'<div class="mkt-box">'
                     f'<div style="font-size:0.62rem;letter-spacing:0.14em;'
@@ -473,6 +484,7 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                     f'display:flex;align-items:center;justify-content:space-between;gap:0.6rem">'
                     f'<span>{arrow} ₱{mkt["low"]:+.2f} to ₱{mkt["high"]:+.2f} /L</span>'
                     f'{agree_html}</div>'
+                    f'{blend_html}'
                     f'<div class="mkt-links">{links_html}</div>'
                     + (f'<div class="mkt-quote">“{ihtml.escape(mkt["quote"][:170])}”</div>'
                        if mkt["quote"] else "")

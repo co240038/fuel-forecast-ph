@@ -7,10 +7,12 @@ redirects -> parses PH news articles for projected weekly adjustments like
 "rollback of up to P3.50/liter" or "hike of P1.50-2.00".
 
 Rows appended to data/raw/market_estimates.csv:
-    forecast_date,fuel,est_delta_low,est_delta_high,source,note
+    forecast_date,fuel,est_delta_low,est_delta_high,source,note,url,published
 
 forecast_date = the coming Tuesday after the article's pubDate (adjustments
-are announced ~Sun/Mon for Tuesday effectivity).
+are announced ~Sun/Mon for Tuesday effectivity). `published` stores that
+pubDate (YYYY-MM-DD) so consumers can filter estimates by freshness and
+distinguish forecasts from post-effective actuals reports.
 
 Usage:  .venv312/Scripts/python.exe src/fetch_market.py [--days 10]
 """
@@ -811,12 +813,14 @@ def main() -> int:
             print(f"  [skip] no forecast deltas: {it['title'][:70]}")
             continue
         tue = next_tuesday(it["pub"])
+        pub_d = it["pub"].date().isoformat() if it["pub"] is not None else ""
         for fuel, (lo, hi, quote) in fc.items():
             rows.append({
                 "forecast_date": str(tue.date()), "fuel": fuel,
                 "est_delta_low": round(lo, 2), "est_delta_high": round(hi, 2),
                 "source": f"{outlet}:{it['title'][:40]}",
-                "quote": quote, "note": "auto-parsed", "url": real})
+                "quote": quote, "note": "auto-parsed", "url": real,
+                "published": pub_d})
         print(f"  [+] {tue.date()} {dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())} <- {it['title'][:60]}")
         time.sleep(1.0)
 
@@ -840,7 +844,8 @@ def main() -> int:
                     "est_delta_low": round(lo, 2),
                     "est_delta_high": round(hi, 2),
                     "source": "fuelprice.ph:next-week",
-                    "quote": quote, "note": "auto-parsed", "url": FUELPRICE_URL})
+                    "quote": quote, "note": "auto-parsed", "url": FUELPRICE_URL,
+                    "published": str(today.date())})
             print(f"  [+] {tue.date()} fuelprice.ph "
                   f"{dict((k, f'{v[0]:+.1f}..{v[1]:+.1f}') for k, v in fc.items())}")
 
