@@ -452,12 +452,16 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
             if mkt:
                 arrow = {"rollback": "↓", "hike": "↑", "flat": "→"}.get(mkt["dir"], "→")
                 # compare street vs the PRE-BLEND model call — after blending
-                # the headline direction would trivially agree with itself
+                # the headline direction would trivially agree with itself.
+                # When a blend was applied, label it "base model" so it's
+                # clear which call is being compared.
+                blended = bool(info.get("market_blend"))
+                who = "base model" if blended else "model"
                 pure_dir = info.get("model_direction", d)
                 agree = mkt["dir"] == pure_dir
                 agree_html = (
                     f'<span class="mkt-agree {"yes" if agree else "no"}">'
-                    f'{"model agrees" if agree else "model differs"}</span>')
+                    f'{who} {"agrees" if agree else "differs"}</span>')
                 # quote/source/url come from scraped news CSVs — escape before
                 # unsafe_allow_html or a hostile page could inject markup
                 links_html = "".join(
@@ -475,7 +479,8 @@ for col, (label, key, dot) in zip(cols, fuel_meta):
                         f'<div style="font-size:0.68rem;color:#8a8578;'
                         f'margin-top:0.25rem">blended into forecast '
                         f'({mb["weight"]:.0%} weight · '
-                        f'{mb["n_sources"]} sources)</div>')
+                        f'{mb["n_sources"]} sources · '
+                        f'base model said {pure_dir})</div>')
                 st.markdown(
                     f'<div class="mkt-box">'
                     f'<div style="font-size:0.62rem;letter-spacing:0.14em;'
