@@ -54,11 +54,12 @@ st.markdown("""
     .chip-row { flex-wrap: wrap; justify-content: flex-start; }
   }
   .chip { display: inline-flex; align-items: center; gap: 0.45rem;
-          font-size: 0.72rem; color: #b5b0a4; background: #14161b;
-          border: 1px solid #26292f; border-radius: 999px; padding: 0.32rem 0.75rem; }
-  .chip .k { color: #6b675f; font-size: 0.62rem; letter-spacing: 0.12em;
+          font-size: 0.70rem; color: #b5b0a4; background: #14161b;
+          border: 1px solid #26292f; border-radius: 999px; padding: 0.32rem 0.75rem;
+          white-space: nowrap; }
+  .chip .k { color: #6b675f; font-size: 0.60rem; letter-spacing: 0.12em;
              text-transform: uppercase; }
-  .chip .v { font-family: 'IBM Plex Mono', monospace; font-size: 0.74rem; color: #e8e6e3; }
+  .chip .v { font-family: 'IBM Plex Mono', monospace; font-size: 0.72rem; color: #e8e6e3; }
   .chip.warn { border-color: rgba(214,154,90,.45); color: #d9a86a; }
   .chip .dot-live { width: 6px; height: 6px; border-radius: 50%;
                     background: #6ea078; display: inline-block; }
