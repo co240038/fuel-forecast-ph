@@ -48,8 +48,11 @@ st.markdown("""
            color: #f4f1ea; line-height: 1.1; margin-bottom: 0.3rem; }
   .sub { font-size: 0.82rem; color: #8a8578; margin-bottom: 1.4rem; }
 
-  .chip-row { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center;
-              margin-bottom: 1.6rem; }
+  .chip-row { display: flex; flex-wrap: nowrap; gap: 0.45rem; align-items: center;
+              justify-content: space-between; width: 100%; margin-bottom: 1.6rem; }
+  @media (max-width: 820px) {
+    .chip-row { flex-wrap: wrap; justify-content: flex-start; }
+  }
   .chip { display: inline-flex; align-items: center; gap: 0.45rem;
           font-size: 0.72rem; color: #b5b0a4; background: #14161b;
           border: 1px solid #26292f; border-radius: 999px; padding: 0.32rem 0.75rem; }
@@ -234,7 +237,6 @@ with hc2:
         ("next adjustment", f"{next_tue:%a, %b %d}"),
         ("data as of", f"{last_date:%b %d, %Y} · {age_days}d ago"),
         ("data sync", "2× daily · 9AM/9PM PH"),
-        ("page refresh", "10 min"),
         ("last synced", f"{panel_mtime:%b %d, %H:%M}"),
     ]
     chip_html = "".join(
