@@ -91,19 +91,22 @@ st.html(
 
   /* Metadata chips */
   .chip-row {
-    display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;
-    width: 100%; margin-bottom: 0.5rem;
+    display: flex; flex-wrap: nowrap; gap: 0.36rem; align-items: center;
+    justify-content: space-between; width: 100%; margin: 0;
+  }
+  @media (max-width: 960px) {
+    .chip-row { flex-wrap: wrap; justify-content: flex-start; }
   }
   .chip {
-    display: inline-flex; align-items: center; gap: 0.45rem;
-    font-size: 0.75rem; color: #d6d1c6; background: #14171d;
-    border: 1px solid #2b2f38; border-radius: 999px; padding: 0.36rem 0.8rem;
+    display: inline-flex; align-items: center; gap: 0.38rem;
+    font-size: 0.68rem; line-height: 1.25; color: #d6d1c6; background: #14171d;
+    border: 1px solid #2b2f38; border-radius: 999px; padding: 0.36rem 0.62rem;
     white-space: nowrap;
   }
   .chip .k {
-    color: #9e988b; font-size: 0.64rem; letter-spacing: 0.11em; text-transform: uppercase;
+    color: #9e988b; font-size: 0.58rem; letter-spacing: 0.09em; text-transform: uppercase;
   }
-  .chip .v { font-family: 'IBM Plex Mono', monospace; font-size: 0.75rem; color: #f0ece3; }
+  .chip .v { font-family: 'IBM Plex Mono', monospace; font-size: 0.68rem; color: #f0ece3; }
   .chip.warn {
     border-color: rgba(224,168,78,0.55); background: rgba(224,168,78,0.09); color: #f0c97d;
   }
@@ -780,7 +783,7 @@ st.html(
 )
 
 # ---------- controls + status chips ----------
-ctrl_col, chips_col = st.columns([1, 4], vertical_alignment="center")
+ctrl_col, chips_col = st.columns([1.1, 5.2], vertical_alignment="center")
 with ctrl_col:
     allowed, rem_s, cooldown_reason = update_cooldown_remaining(
         session_last_ts=st.session_state.get("last_manual_update_ts")
@@ -930,7 +933,7 @@ if gw is not None:
             else:
                 gchart = (
                     alt.Chart(chart_df)
-                    .mark_line(point=alt.OverlayMarkDef(size=55), strokeWidth=2.5)
+                    .mark_line(point=True, strokeWidth=2.5)
                     .encode(
                         x=alt.X(
                             "week:T",
@@ -940,8 +943,8 @@ if gw is not None:
                         y=alt.Y(
                             "price:Q",
                             title="Pump price (₱/L)",
-                            scale=alt.Scale(zero=False, padding=2),
-                            axis=alt.Axis(format="₱.2f"),
+                            scale=alt.Scale(zero=False, padding=10),
+                            axis=alt.Axis(format=".2f"),
                         ),
                         color=alt.Color(
                             "fuel:N",
@@ -954,7 +957,7 @@ if gw is not None:
                         tooltip=[
                             alt.Tooltip("week:T", format="%b %d, %Y", title="Week"),
                             alt.Tooltip("fuel:N", title="Fuel"),
-                            alt.Tooltip("price:Q", title="Price (₱/L)", format=",.2f"),
+                            alt.Tooltip("price:Q", title="Price (₱/L)", format=".2f"),
                         ],
                     )
                     .properties(height=210)

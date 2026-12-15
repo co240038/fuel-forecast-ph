@@ -42,3 +42,4 @@ def test_app_renders_without_errors_and_switches_fuel():
         assert "Why the model leans this way" in html_blob
         assert 'rel="noopener noreferrer"' in html_blob
         assert "Directional guidance" in html_blob
+        assert "₱.2f" not in "\n".join(str(c.spec) for c in at.get("vega_lite_chart"))
