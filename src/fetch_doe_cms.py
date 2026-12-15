@@ -34,6 +34,7 @@ BASE = "https://prod-cms.doe.gov.ph/documents/d/guest/"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fetch_doe import extract_deltas, parse_effective_date  # noqa: E402
+from security import atomic_write_csv, safe_cache_path, safe_get  # noqa: E402
 
 MONTHS = ["january", "february", "march", "april", "may", "june", "july",
           "august", "september", "october", "november", "december"]
@@ -62,8 +63,14 @@ def candidate_slugs(tue: pd.Timestamp) -> list[str]:
 def fetch_pdf(slug: str) -> bytes | None:
     url = BASE + urllib.parse.quote(slug)
     try:
-        r = requests.get(url, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
-    except requests.RequestException:
+        r = safe_get(
+            url,
+            timeout=60,
+            allowed_hosts=("prod-cms.doe.gov.ph", "doe.gov.ph"),
+            allow_http=False,
+            max_bytes=20 * 1024 * 1024,
+        )
+    except (requests.RequestException, ValueError):
         return None
     if r.status_code == 200 and r.content[:4] == b"%PDF":
         return r.content
@@ -267,8 +274,8 @@ def main() -> None:
             continue
         hit = None
         for slug in candidate_slugs(tue):
-            pdf_path = PDF_CACHE / (slug + ".pdf")
-            txt_path = TXT_DIR / (slug + ".txt")
+            pdf_path = safe_cache_path(PDF_CACHE, slug + ".pdf")
+            txt_path = safe_cache_path(TXT_DIR, slug + ".txt")
             if txt_path.exists():
                 hit = (slug, txt_path.read_text(encoding="utf-8"))
                 break
@@ -331,7 +338,7 @@ def main() -> None:
         else:
             merged = new
         merged = merged.sort_values(["effective_date", "fuel"])
-        merged.to_csv(OUT_CSV, index=False)
+        atomic_write_csv(merged, OUT_CSV, sanitize=True)
         print(f"\nmerged -> {OUT_CSV}: {len(merged)} rows, "
               f"{merged['effective_date'].nunique()} weeks")
     print(f"done: {found} weeks filled from CMS")

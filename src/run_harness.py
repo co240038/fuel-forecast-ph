@@ -20,50 +20,22 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from features import direction_label  # noqa: E402
-
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "data" / "processed" / "weekly_panel.csv"
 OUT = ROOT / "data" / "processed" / "harness_results.json"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from harness import CLASSES, run_experiment  # noqa: E402
-from predict import (HALF_LIFE_CANDIDATES, TARGETS, _feature_cols,  # noqa: E402
-                     train_direction_model)
+from predict import (TARGETS, train_direction_model, tune_half_life)  # noqa: E402
 
 
 def _tune_hl_fast(train: pd.DataFrame, target: str,
                   window: int = 26) -> float:
-    """Reduced-cost version of predict.tune_half_life for per-fold use:
-    validates on the last `window` weeks of THIS fold's training data,
-    origins every 6 weeks. Still strictly walk-forward safe."""
-    feat = _feature_cols(train, target)
-    n = len(train)
-    val_start = max(60, n - window)
-    origins = list(range(val_start, n, 6))
-    if len(origins) < 3:
-        return 52.0
-    best_hl, best_acc = 52.0, -1.0
-    for hl in HALF_LIFE_CANDIDATES:
-        correct = total = 0
-        for i in origins:
-            tr, te = train.iloc[:i], train.iloc[i:i + 1]
-            if pd.isna(te[target].iloc[0]):
-                continue
-            try:
-                pipe, fcols, *_ = train_direction_model(tr, target, half_life=hl)
-                Xte = te[fcols].apply(pd.to_numeric, errors="coerce")
-                if Xte.isna().any(axis=1).iloc[0]:
-                    continue
-                if pipe.predict(Xte)[0] == direction_label(te[target].iloc[0]):
-                    correct += 1
-                total += 1
-            except Exception:
-                continue
-        acc = correct / total if total else 0.0
-        if acc > best_acc or (acc == best_acc and hl > best_hl):
-            best_hl, best_acc = hl, acc
-    return best_hl
+    """Reduced-cost wrapper around predict.tune_half_life for per-fold use."""
+    hl, _ = tune_half_life(
+        train, target, window=window, step=6, min_origins=3, use_cache=False
+    )
+    return hl
 
 
 def prod_factory(target: str, half_life=52.0):

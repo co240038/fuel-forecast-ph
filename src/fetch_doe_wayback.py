@@ -35,6 +35,7 @@ OUT_CSV = RAW / "doe_adjustments.csv"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fetch_doe import extract_deltas, parse_effective_date  # noqa: E402
+from security import atomic_write_csv, safe_cache_path, safe_get, validate_public_url  # noqa: E402
 
 SLEEP_BETWEEN = 25          # seconds between Wayback requests
 MAX_429_RETRIES = 8
@@ -42,15 +43,28 @@ BASE_BACKOFF = 90           # seconds; doubles each retry
 
 
 def wayback_url(ts: str, orig: str) -> str:
-    return f"https://web.archive.org/web/{ts}id_/{orig}"
+    if not re.fullmatch(r"\d{1,14}", str(ts)):
+        raise ValueError(f"Invalid Wayback timestamp: {ts!r}")
+    safe_orig = validate_public_url(orig, allow_http=True, resolve_dns=False)
+    return f"https://web.archive.org/web/{ts}id_/{safe_orig}"
 
 
 def fetch_pdf(entry: dict) -> bytes | None:
-    url = wayback_url(entry["ts"], entry["url"])
+    try:
+        url = wayback_url(entry["ts"], entry["url"])
+    except (KeyError, ValueError):
+        return None
     for attempt in range(MAX_429_RETRIES + 1):
         try:
-            r = requests.get(url, timeout=120, headers={"User-Agent": "Mozilla/5.0 (portfolio research)"})
-        except requests.RequestException:
+            r = safe_get(
+                url,
+                timeout=120,
+                headers={"User-Agent": "Mozilla/5.0 (portfolio research)"},
+                allowed_hosts=("web.archive.org",),
+                allow_http=False,
+                max_bytes=25 * 1024 * 1024,
+            )
+        except (requests.RequestException, ValueError):
             time.sleep(BASE_BACKOFF)
             continue
         if r.status_code == 200 and r.content[:4] == b"%PDF":
@@ -134,8 +148,7 @@ def resolve_effective_date(pdf_text: str, name: str) -> pd.Timestamp | None:
 
 
 def cache_name(orig: str) -> str:
-    fn = urllib.parse.unquote(orig.split("/")[-1])
-    return re.sub(r"[^A-Za-z0-9._-]", "_", fn)
+    return safe_cache_path(PDF_CACHE, orig).name
 
 
 def main() -> None:
@@ -148,9 +161,9 @@ def main() -> None:
     rows = []
     ok = fail = skip = 0
     for i, entry in enumerate(index, 1):
-        name = cache_name(entry["url"])
-        pdf_path = PDF_CACHE / name
-        txt_path = TXT_DIR / (name + ".txt")
+        pdf_path = safe_cache_path(PDF_CACHE, entry["url"])
+        txt_path = safe_cache_path(TXT_DIR, entry["url"], suffix=".txt")
+        name = pdf_path.name
 
         if txt_path.exists():
             pdf_text = txt_path.read_text(encoding="utf-8")
@@ -201,7 +214,7 @@ def main() -> None:
         else:
             merged = wb_df
         merged = merged.sort_values(["effective_date", "fuel"])
-        merged.to_csv(OUT_CSV, index=False)
+        atomic_write_csv(merged, OUT_CSV, sanitize=True)
         print(f"\nWrote {OUT_CSV}: {len(merged)} rows, "
               f"{merged['effective_date'].nunique()} unique weeks "
               f"({merged['effective_date'].min().date()} -> {merged['effective_date'].max().date()})")

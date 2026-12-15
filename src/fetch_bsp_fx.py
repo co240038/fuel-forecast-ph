@@ -10,7 +10,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import requests
+
+from security import atomic_write_csv, safe_get
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = "https://www.bsp.gov.ph/statistics/external/pesodollar.xlsx"
@@ -54,15 +55,20 @@ def parse_daily_sheet(xls: pd.ExcelFile) -> pd.DataFrame:
 
 
 def main() -> None:
-    r = requests.get(URL, timeout=60)
+    r = safe_get(
+        URL,
+        timeout=60,
+        allowed_hosts=("bsp.gov.ph",),
+        allow_http=False,
+        max_bytes=25 * 1024 * 1024,
+    )
     r.raise_for_status()
     XLSX.parent.mkdir(parents=True, exist_ok=True)
     XLSX.write_bytes(r.content)
 
     xls = pd.ExcelFile(XLSX)
     df = parse_daily_sheet(xls)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT, index=False)
+    atomic_write_csv(df, OUT)
     print(f"Wrote {OUT} ({len(df)} rows, {df['date'].min().date()} -> {df['date'].max().date()})")
 
 

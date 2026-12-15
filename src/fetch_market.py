@@ -39,10 +39,19 @@ import requests
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from security import (  # noqa: E402
+    DEFAULT_USER_AGENT,
+    atomic_write_csv,
+    dedupe_authoritative_labels,
+    safe_cache_path,
+    safe_get,
+    url_cache_slug,
+    validate_public_url,
+)
+
 OUT = ROOT / "data" / "raw" / "market_estimates.csv"
 CACHE = ROOT / "data" / "raw" / "market_article_cache"
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
+UA = {"User-Agent": DEFAULT_USER_AGENT}
 
 RSS_QUERIES = [
     "fuel price rollback Philippines",
@@ -111,14 +120,21 @@ MODIFIER = re.compile(
 
 
 def _amt_span_for_fuel(s: str, fuel: str):
-    """-> (start, end) char span of the amount bound to THIS fuel mention,
-    or None. Mirrors _amt_for_fuel's two binding patterns."""
+    """-> (start, end, lo, hi, kind) for the amount bound to THIS fuel mention,
+    or None.
+
+    Two real-world patterns:
+      A) amount-first: 'P1.50 per liter for gasoline' — the amount sits
+         before a 'for/of/on <fuel>' connector
+      B) fuel-first: 'gasoline by P2.50 to P3.50' — first amount after
+         the fuel mention (bounded window so we don't wander off)
+    """
     m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
                   r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
     if m:
         amt = _amounts_in(m.group(0))
         if amt and amt[1] <= MAX_ADJ:
-            return m.span()
+            return (*m.span(), *amt)
     fm = re.search(fuel, s, re.I)
     if not fm:
         return None
@@ -127,7 +143,7 @@ def _amt_span_for_fuel(s: str, fuel: str):
         return None
     m = min(ms, key=lambda x: x[0])
     if m[3] <= MAX_ADJ:
-        return (fm.end() + m[0], fm.end() + m[1])
+        return (fm.end() + m[0], fm.end() + m[1], m[2], m[3], m[4])
     return None
 
 
@@ -142,7 +158,7 @@ def _fuel_direction(s: str, fuel: str):
     sp = _amt_span_for_fuel(s, fuel)
     if sp is None:
         return None
-    a0, a1 = sp
+    a0, a1 = sp[0], sp[1]
     best = {}
     for rx, d in ((DIRECTION_DOWN, -1), (DIRECTION_UP, 1)):
         for m in rx.finditer(s):
@@ -200,19 +216,19 @@ def rss_items() -> list[dict]:
         u = ("https://www.bing.com/news/search?format=rss&count=20&setlang=en&q="
              + urllib.parse.quote(q))
         try:
-            r = requests.get(u, timeout=30, headers=UA)
+            r = safe_get(u, timeout=30, headers=UA, allowed_hosts=("bing.com",), allow_http=False)
             r.raise_for_status()
             out.extend(_parse_feed(r.text))
-        except requests.RequestException:
+        except (requests.RequestException, ValueError):
             continue
         time.sleep(1.0)
     # outlet RSS feeds — fresher than Bing's index
     for u in DIRECT_FEEDS:
         try:
-            r = requests.get(u, timeout=30, headers=UA)
+            r = safe_get(u, timeout=30, headers=UA, allowed_hosts=PH_OUTLETS, allow_http=False)
             if r.status_code == 200 and "<item" in r.text:
                 out.extend(_parse_feed(r.text))
-        except requests.RequestException:
+        except (requests.RequestException, ValueError):
             pass
         time.sleep(0.8)
     # dedupe by link
@@ -233,7 +249,10 @@ def abs_cbn_author_items() -> list[dict]:
     RSS feeds are bot-blocked). The page is a Next.js app; the article list
     lives in the __NEXT_DATA__ JSON payload."""
     try:
-        r = requests.get(ABS_CBN_AUTHOR, timeout=30, headers=UA)
+        r = safe_get(
+            ABS_CBN_AUTHOR, timeout=30, headers=UA,
+            allowed_hosts=("abs-cbn.com",), allow_http=False,
+        )
         r.raise_for_status()
         m = re.search(
             r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>',
@@ -282,27 +301,28 @@ def abs_cbn_author_items() -> list[dict]:
 
 
 def resolve_link(link: str) -> str | None:
-    """bing apiclick -> publisher URL (follow redirect)."""
+    """bing apiclick -> publisher URL (follow redirect safely)."""
     try:
-        r = requests.get(link, timeout=30, headers=UA, allow_redirects=True)
-        return r.url
-    except requests.RequestException:
+        r = safe_get(
+            link,
+            timeout=30,
+            headers=UA,
+            allowed_hosts=("bing.com", *PH_OUTLETS),
+            redirect_allowed_hosts=None,  # validate public IP + http(s) on every hop
+            allow_http=True,
+        )
+        return validate_public_url(r.url, allowed_hosts=PH_OUTLETS, allow_http=True)
+    except (requests.RequestException, ValueError):
         return None
 
 
 def article_text(url: str) -> str:
-    # slug from the last TWO path segments + a short URL hash — outlets like
-    # GMA end paths in '/story/', so the last segment alone collides across
-    # articles and would serve the wrong cached text
-    import hashlib
-    parts = [p for p in url.split("/") if p]
-    base = "_".join(parts[-2:]) if len(parts) >= 2 else (parts[-1] if parts else "article")
-    slug = (re.sub(r"[^A-Za-z0-9]+", "_", base)[:70]
-            + "_" + hashlib.md5(url.encode()).hexdigest()[:6])
-    cache = CACHE / f"{slug}.txt"
+    safe_url = validate_public_url(url, allowed_hosts=PH_OUTLETS, allow_http=True)
+    slug = url_cache_slug(safe_url)
+    cache = safe_cache_path(CACHE, f"{slug}.txt")
     if cache.exists():
         return cache.read_text(encoding="utf-8", errors="replace")
-    r = requests.get(url, timeout=30, headers=UA)
+    r = safe_get(safe_url, timeout=30, headers=UA, allowed_hosts=PH_OUTLETS, allow_http=True)
     r.raise_for_status()
     raw = re.sub(r"<script.*?</script>|<style.*?</style>", "", r.text, flags=re.S)
     # block-level tags are sentence boundaries — without this, outlets like
@@ -321,10 +341,6 @@ def article_text(url: str) -> str:
 
 # amount patterns: "P3.50", "P 3 to 3.50", "up to P3", "P1.50 to P2.00"
 _AMT = r"(?:₱|P\.?|PHP\s*)?\s*(\d+(?:\.\d{1,2})?)"
-
-
-def _amounts(seg: str) -> list[float]:
-    return [float(x) for x in re.findall(_AMT, seg)][:4]
 
 
 # sentences describing PAST adjustments — their peso figures are last week's
@@ -514,33 +530,9 @@ AMT_TXT = (rf"(?:₱|PHP\s*|P\.?)?{_NUM}\s*(?:to|–|-|—)\s*"
 
 
 def _amt_for_fuel(s: str, fuel: str):
-    """The amount bound to THIS fuel's mention in sentence s, or None.
-
-    Two real-world patterns:
-      A) amount-first: 'P1.50 per liter for gasoline' — the amount sits
-         before a 'for/of/on <fuel>' connector
-      B) fuel-first: 'gasoline by P2.50 to P3.50' — first amount after
-         the fuel mention (bounded window so we don't wander off)
-    """
-    # Pattern A — connector-bound amount. The gap class [a-zA-Z\s/] can't
-    # cross digits, so a nearer amount for a different fuel can't leak in.
-    m = re.search(r"(?:" + AMT_TXT + r")[a-zA-Z\s/]{0,25}?"
-                  r"\b(?:for|of|on)\s+" + fuel + r"\b", s, re.I)
-    if m:
-        amt = _amounts_in(m.group(0))
-        if amt and amt[1] <= MAX_ADJ:
-            return amt
-    # Pattern B — first amount after this fuel's mention
-    fm = re.search(fuel, s, re.I)
-    if not fm:
-        return None
-    ms = _amount_matches(s[fm.end():fm.end() + 150])
-    if not ms:
-        return None
-    m = min(ms, key=lambda x: x[0])
-    if m[3] <= MAX_ADJ:
-        return (m[2], m[3], m[4])
-    return None
+    """The amount bound to THIS fuel's mention in sentence s, or None."""
+    sp = _amt_span_for_fuel(s, fuel)
+    return sp[2:] if sp is not None else None
 
 
 def _merge_bullets(sents: list[str]) -> list[str]:
@@ -742,15 +734,12 @@ def write_labels(cands: list[dict]) -> int:
     old = old[~(is_nw & old.apply(
         lambda r: (r["effective_date"], r["fuel"]) in new_keys, axis=1))]
     merged = pd.concat([old, agg], ignore_index=True)
-    merged["_auth"] = (~merged["source_pdf"].astype(str)
-                       .str.startswith("newswk:")).astype(int)
-    merged = (merged.sort_values(["effective_date", "fuel", "_auth"],
-                                 ascending=[True, True, False], kind="stable")
-              .drop_duplicates(subset=["effective_date", "fuel"], keep="first")
-              .drop(columns="_auth")
-              .sort_values(["effective_date", "fuel"])
-              .reset_index(drop=True))
-    merged.to_csv(LABELS, index=False)
+    merged = (
+        dedupe_authoritative_labels(merged)
+        .sort_values(["effective_date", "fuel"])
+        .reset_index(drop=True)
+    )
+    atomic_write_csv(merged, LABELS, sanitize=True)
     return len(agg)
 
 
@@ -763,13 +752,16 @@ def fuelprice_text() -> str | None:
     current week's announced actuals, and several weeks of past adjustments.
     Returns plain text, or None on failure."""
     try:
-        r = requests.get(FUELPRICE_URL, headers=UA, timeout=20)
+        r = safe_get(
+            FUELPRICE_URL, headers=UA, timeout=20,
+            allowed_hosts=("fuelprice.ph",), allow_http=False,
+        )
         if r.status_code != 200:
             return None
         h = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", r.text)
         h = re.sub(r"(?s)<[^>]+>", " ", h)
         return ihtml.unescape(re.sub(r"\s+", " ", h)).strip()
-    except Exception:
+    except (requests.RequestException, ValueError):
         return None
 
 
@@ -796,15 +788,17 @@ def main() -> int:
     label_cands = []
     for it in cand[:30]:
         real = resolve_link(it["link"])
-        if not real or not any(o in real for o in PH_OUTLETS):
+        if not real:
             print(f"  [skip] unresolved/non-PH: {it['title'][:70]}")
             continue
         try:
             text = article_text(real)
         except Exception as e:
-            print(f"  [err] {real}: {e}")
+            print(f"  [err] {real}: {type(e).__name__}: {e}")
             continue
-        outlet = re.sub(r"https?://(www\.)?", "", real).split("/")[0]
+        outlet = urllib.parse.urlsplit(real).hostname or ""
+        if outlet.startswith("www."):
+            outlet = outlet[4:]
         fc = extract_forecast(text, pub=it["pub"])
         for lr in extract_labels(text, it["title"], it["pub"]):
             lr["source"] = outlet
@@ -863,7 +857,7 @@ def main() -> int:
         merged = merged.drop_duplicates(subset=["forecast_date", "fuel", "source"], keep="last")
     else:
         merged = new
-    merged.to_csv(OUT, index=False)
+    atomic_write_csv(merged, OUT, sanitize=True)
     print(f"wrote {OUT} ({len(merged)} rows total)")
     return 0
 

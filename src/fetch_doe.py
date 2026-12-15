@@ -19,31 +19,27 @@ if coverage gaps appear.
 import re
 import time
 import urllib.parse
+from collections import Counter
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
-import requests
 from bs4 import BeautifulSoup
+
+from security import atomic_write_csv, safe_cache_path, safe_get, validate_public_url
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 TXT_DIR = RAW / "doe_notices"
 OUT_CSV = RAW / "doe_adjustments.csv"
 PAGE = "https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/price-adjustments"
+DOE_HOSTS = ("doe.gov.ph",)
 
 MONTHS = {
     m: i + 1
     for i, m in enumerate(
         ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     )
-}
-
-FUEL_ALIASES = {
-    "gasoline": "gasoline",
-    "diesel": "diesel",
-    "kerosene": "kerosene",
-    "auto_lpg": "auto_lpg",
-    "lpg": "lpg",
 }
 
 # Manually verified label corrections. Some DOE PDFs ("summary of prior
@@ -78,19 +74,29 @@ OVERRIDES = [
 
 def collect_pdf_links(max_pages: int = 40) -> list[tuple[str, str]]:
     """Return [(pdf_url, anchor_text)] across paginated listing pages."""
-    seen, links = set(), []
+    seen: set[str] = set()
+    links: list[tuple[str, str]] = []
     for p in range(1, max_pages + 1):
         url = PAGE if p == 1 else f"{PAGE}?page={p}"
-        r = requests.get(url, timeout=60, headers={"User-Agent": "Mozilla/5.0"})
+        r = safe_get(url, timeout=60, allowed_hosts=DOE_HOSTS, allow_http=False)
         r.raise_for_status()
         soup = BeautifulSoup(r.text, "lxml")
         new = 0
         for a in soup.find_all("a", href=True):
-            href = a["href"]
+            raw_href = a["href"]
             text = a.get_text(" ", strip=True)
-            if ".pdf" in href.lower().split("?")[0] and href not in seen:
-                seen.add(href)
-                links.append((href, text))
+            if ".pdf" not in raw_href.lower().split("?")[0]:
+                continue
+            resolved = urllib.parse.urljoin(url, raw_href)
+            try:
+                safe_url = validate_public_url(
+                    resolved, allowed_hosts=DOE_HOSTS, allow_http=True, resolve_dns=False
+                )
+            except ValueError:
+                continue
+            if safe_url not in seen:
+                seen.add(safe_url)
+                links.append((safe_url, text))
                 new += 1
         print(f"page {p}: {new} new PDF links (total {len(links)})")
         if new == 0:
@@ -101,21 +107,7 @@ def collect_pdf_links(max_pages: int = 40) -> list[tuple[str, str]]:
 
 def _safe_name(url: str) -> str:
     """Filesystem-safe cache filename derived from a URL."""
-    import re as _re
-    name = Path(urllib.parse.unquote(url).split("?")[0]).name or "notice.pdf"
-    return _re.sub(r"[^A-Za-z0-9._-]", "_", name)
-
-
-def _month_day(s: str) -> tuple[int, int] | None:
-    """'september 29' / 'october' -> (month, day|None)."""
-    parts = s.strip().split()
-    if not parts:
-        return None
-    mon = MONTHS.get(parts[0][:3])
-    if mon is None:
-        return None
-    day = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else None
-    return mon, day
+    return safe_cache_path(TXT_DIR, url).name
 
 
 def _effectivity(d: pd.Timestamp) -> pd.Timestamp:
@@ -139,11 +131,9 @@ def parse_effective_date(*texts: str) -> pd.Timestamp | None:
         body,
     )
     if m:
-        mon1, d1, mon2, d2, yr = m.groups()
+        mon1, d1, _mon2, _d2, yr = m.groups()
         try:
             month = MONTHS[mon1[:3]]
-            end_month = MONTHS.get((mon2 or mon1)[:3], month)
-            end_day = int(d2)
             # effective date = the Tuesday inside the stated week
             return _effectivity(pd.Timestamp(int(yr), month, int(d1)))
         except (KeyError, ValueError):
@@ -253,19 +243,25 @@ def main() -> None:
     rows = []
 
     for url, text in links:
+        txt_path = safe_cache_path(TXT_DIR, url, suffix=".txt")
         name = _safe_name(url)
-        txt_path = TXT_DIR / (name + ".txt")
         try:
             if txt_path.exists():  # cache: don't re-download PDFs
                 pdf_text = txt_path.read_text(encoding="utf-8")
             else:
-                content = requests.get(url, timeout=60, headers={
-                    "User-Agent": "Mozilla/5.0 (fuel-forecast-ph research)"}).content
-                reader = PdfReader(BytesIO(content))
+                resp = safe_get(
+                    url,
+                    timeout=60,
+                    allowed_hosts=DOE_HOSTS,
+                    allow_http=True,
+                    max_bytes=20 * 1024 * 1024,
+                )
+                resp.raise_for_status()
+                reader = PdfReader(BytesIO(resp.content))
                 pdf_text = "\n".join((p.extract_text() or "") for p in reader.pages)
                 txt_path.write_text(pdf_text, encoding="utf-8")
         except Exception as e:  # noqa: BLE001 - log and keep going
-            print(f"  ! PDF failed {name}: {e}")
+            print(f"  ! PDF failed {name}: {type(e).__name__}: {e}")
             continue
         eff = parse_effective_date(pdf_text, text)
         deltas = extract_deltas(pdf_text)
@@ -296,7 +292,7 @@ def main() -> None:
                 "delta_php_l": delta, "source_pdf": f"manual:{note[:80]}",
             }])], ignore_index=True)
         df = df.sort_values(["effective_date", "fuel"]).reset_index(drop=True)
-        df.to_csv(OUT_CSV, index=False)
+        atomic_write_csv(df, OUT_CSV, sanitize=True)
         print(f"Wrote {OUT_CSV}: {len(df)} rows, {df['effective_date'].nunique()} weeks")
     else:
         print("No deltas extracted — check data/raw/doe_notices/ and refine extract_deltas().")

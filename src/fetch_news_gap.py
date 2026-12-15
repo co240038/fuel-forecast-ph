@@ -19,8 +19,9 @@ import time
 from pathlib import Path
 
 import pandas as pd
-import requests
 from bs4 import BeautifulSoup
+
+from security import atomic_write_csv, safe_cache_path, safe_get, url_cache_slug
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
@@ -40,7 +41,13 @@ DOWN_WORDS = ("rollback", "roll back", "rolled back", "rolling back", "lower", "
 
 
 def fetch_article(url: str) -> str:
-    r = requests.get(url, timeout=60, headers={"User-Agent": "Mozilla/5.0 (portfolio research)"})
+    r = safe_get(
+        url,
+        timeout=60,
+        headers={"User-Agent": "Mozilla/5.0 (portfolio research)"},
+        allow_http=True,
+        max_bytes=10 * 1024 * 1024,
+    )
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "lxml")
     for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
@@ -171,16 +178,12 @@ def extract_deltas_news(text: str) -> dict[str, float]:
 def main() -> None:
     if not ARTICLES_CSV.exists():
         sys.exit(f"missing {ARTICLES_CSV} — create with columns: url,outlet")
-        return
     arts = pd.read_csv(ARTICLES_CSV).drop_duplicates("url")
     TXT_DIR.mkdir(parents=True, exist_ok=True)
     rows = []
     for _, row in arts.iterrows():
-        url, outlet = row["url"], row.get("outlet", "news")
-        segs = [s for s in url.split("/") if s]
-        slug = segs[-2] if segs and segs[-1] in ("story", "") else segs[-1]
-        name = re.sub(r"[^A-Za-z0-9._-]", "_", slug)[:80] + ".txt"
-        txt_path = TXT_DIR / name
+        url, outlet = str(row["url"]), str(row.get("outlet", "news"))
+        txt_path = safe_cache_path(TXT_DIR, f"{url_cache_slug(url)}.txt")
         try:
             if txt_path.exists():
                 text = txt_path.read_text(encoding="utf-8")
@@ -212,7 +215,7 @@ def main() -> None:
         else:
             merged = new
         merged = merged.sort_values(["effective_date", "fuel"])
-        merged.to_csv(OUT_CSV, index=False)
+        atomic_write_csv(merged, OUT_CSV, sanitize=True)
         print(f"\nmerged -> {OUT_CSV}: {len(merged)} rows, "
               f"{merged['effective_date'].nunique()} weeks")
 

@@ -6,6 +6,7 @@ Explanation = top standardized feature contributions from the linear model.
 """
 from __future__ import annotations
 
+import logging
 import sys
 from pathlib import Path
 
@@ -19,6 +20,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from features import build_features, direction_label, driver_stats  # noqa: E402
+from security import atomic_write_csv  # noqa: E402
+
+logger = logging.getLogger(__name__)
+_MAX_TUNE_CACHE_ENTRIES = 64
 
 CLASSES = ["hike", "rollback", "flat"]
 TARGETS = {"gasoline": "y_gasoline", "diesel": "y_diesel", "kerosene": "y_kerosene"}
@@ -127,23 +132,34 @@ def train_direction_model(df: pd.DataFrame, target: str,
 _TUNE_CACHE: dict = {}
 
 
-def tune_half_life(sub: pd.DataFrame, target: str) -> tuple[float, float]:
+def tune_half_life(
+    sub: pd.DataFrame,
+    target: str,
+    *,
+    window: int = 52,
+    step: int = 4,
+    min_origins: int = 4,
+    use_cache: bool = True,
+) -> tuple[float, float]:
     """Pick the recency half-life (weeks) with the best walk-forward direction
-    accuracy on the most recent ~52 weeks of `sub`. Returns (half_life, acc).
+    accuracy on the most recent `window` weeks of `sub`. Returns (half_life, acc).
 
     This is what lets the model 'reweight itself': each fuel independently
     chooses how fast old data decays based only on its own past performance.
     """
-    key = (target, len(sub), str(sub["effective_date"].iloc[-1]))
-    if key in _TUNE_CACHE:
+    key = (target, len(sub), str(sub["effective_date"].iloc[-1]), window, step, min_origins)
+    if use_cache and key in _TUNE_CACHE:
         return _TUNE_CACHE[key]
-    feat = _feature_cols(sub, target)
     n = len(sub)
-    val_start = max(60, n - 52)
-    origins = list(range(val_start, n, 4))
-    if len(origins) < 4:
-        _TUNE_CACHE[key] = (52.0, float("nan"))
-        return _TUNE_CACHE[key]
+    val_start = max(60, n - window)
+    origins = list(range(val_start, n, step))
+    if len(origins) < min_origins:
+        result = (52.0, float("nan"))
+        if use_cache:
+            if len(_TUNE_CACHE) >= _MAX_TUNE_CACHE_ENTRIES:
+                _TUNE_CACHE.clear()
+            _TUNE_CACHE[key] = result
+        return result
     best_hl, best_acc = 52.0, -1.0
     for hl in HALF_LIFE_CANDIDATES:
         correct = total = 0
@@ -166,8 +182,12 @@ def tune_half_life(sub: pd.DataFrame, target: str) -> tuple[float, float]:
         # 1e9 (uniform) is the largest candidate so it wins ties naturally
         if acc > best_acc or (acc == best_acc and hl > best_hl):
             best_hl, best_acc = hl, acc
-    _TUNE_CACHE[key] = (best_hl, best_acc)
-    return _TUNE_CACHE[key]
+    result = (best_hl, best_acc)
+    if use_cache:
+        if len(_TUNE_CACHE) >= _MAX_TUNE_CACHE_ENTRIES:
+            _TUNE_CACHE.clear()
+        _TUNE_CACHE[key] = result
+    return result
 
 
 def _driver_features_asof() -> dict[str, float]:
@@ -231,13 +251,18 @@ def _next_row_features(feat_df: pd.DataFrame, feat: list[str],
 
 def predict_next(panel: pd.DataFrame) -> dict:
     """Predict next Tuesday's adjustment for all fuels. Returns JSON-able dict."""
-    last_date = pd.Timestamp(panel["effective_date"].max())
+    if panel.empty or "effective_date" not in panel.columns:
+        raise ValueError("Weekly panel is empty or missing effective_date.")
+    valid_dates = pd.to_datetime(panel["effective_date"], errors="coerce").dropna()
+    if valid_dates.empty:
+        raise ValueError("Weekly panel has no valid effective_date values.")
+    last_date = pd.Timestamp(valid_dates.max())
     next_tue = last_date + pd.Timedelta(
         days=(1 - last_date.weekday()) % 7 or 7)
     # append an empty row for next_tue BEFORE feature engineering so lagged
     # and rolling target features roll forward to include the newest actual —
     # otherwise the forecast uses week-old adjustment lags
-    ext = panel.copy()
+    ext = panel.reset_index(drop=True).copy()
     ext.loc[len(ext)] = {"effective_date": next_tue}
     df = build_features(ext).sort_values("effective_date").reset_index(drop=True)
     out = {"last_date": str(last_date.date()),
@@ -246,9 +271,12 @@ def predict_next(panel: pd.DataFrame) -> dict:
     if MKT_CSV.exists():
         try:
             mkt = pd.read_csv(MKT_CSV)
-        except Exception:
+        except Exception as exc:
+            logger.warning("Failed to read market estimates CSV: %s", type(exc).__name__)
             mkt = None
     for fuel, target in TARGETS.items():
+        if target not in df.columns:
+            continue
         sub = df.dropna(subset=[target]).reset_index(drop=True)
         if len(sub) < 60:
             continue
@@ -256,8 +284,9 @@ def predict_next(panel: pd.DataFrame) -> dict:
             half_life, val_acc = tune_half_life(sub, target)
             pipe, feat, means, coef, class_order, scaler = train_direction_model(
                 sub, target, half_life=half_life)
-        except Exception as e:
-            out["fuels"][fuel] = {"error": str(e)}
+        except Exception as exc:
+            logger.warning("Model training failed for %s: %s", fuel, type(exc).__name__)
+            out["fuels"][fuel] = {"error": "model unavailable"}
             continue
         # feature row for next_tue: lag/roll targets include the newest actual
         x_row = _next_row_features(df, feat, next_tue)
@@ -370,7 +399,7 @@ def log_predictions(pred: dict) -> int:
         merged = merged.drop_duplicates(subset=["forecast_date", "fuel"], keep="last")
     else:
         merged = new
-    merged.to_csv(PRED_LOG, index=False)
+    atomic_write_csv(merged, PRED_LOG, sanitize=True)
     return len(new)
 
 

@@ -20,10 +20,11 @@ TXT_DIR = RAW / "doe_notices"
 OUT_CSV = RAW / "doe_adjustments.csv"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fetch_doe_cms import extract_deltas_cms_week, MONTHS, _MON3  # noqa: E402
+from fetch_doe_cms import _MON3, extract_deltas_cms_week  # noqa: E402
+from security import atomic_write_csv  # noqa: E402
 
 
-def week_tuesday(text: str, name: str) -> pd.Timestamp | None:
+def week_tuesday(text: str) -> pd.Timestamp | None:
     """'For the week November 10-16, 2026' -> Tue Nov 10 (doc weeks are
     Tue..Mon). Fall back to filename dates, then to max effectivity date's
     Tuesday."""
@@ -60,7 +61,7 @@ def main() -> None:
         text = txt.read_text(encoding="utf-8", errors="replace")
         if "summary of prior notice" not in text.lower():
             continue
-        tue = week_tuesday(text, txt.name)
+        tue = week_tuesday(text)
         if tue is None:
             print(f"  ? no week date: {txt.name}")
             continue
@@ -87,7 +88,7 @@ def main() -> None:
     merged = (pd.concat([old, new])
                 .drop_duplicates(subset=["effective_date", "fuel"], keep="last")
                 .sort_values(["effective_date", "fuel"]))
-    merged.to_csv(OUT_CSV, index=False)
+    atomic_write_csv(merged, OUT_CSV, sanitize=True)
     print(f"\nrepaired {fixed} docs -> {OUT_CSV}: {len(merged)} rows, "
           f"{merged['effective_date'].nunique()} weeks")
 

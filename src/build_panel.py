@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from security import atomic_write_csv, dedupe_authoritative_labels
+
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 PROC = ROOT / "data" / "processed"
@@ -73,12 +75,7 @@ def main() -> None:
 
     # news-reported labels (newswk:*) are stopgaps until the official DOE
     # notice arrives — authoritative rows always win on conflict
-    doe["_auth"] = (~doe["source_pdf"].astype(str)
-                    .str.startswith("newswk:")).astype(int)
-    doe = (doe.sort_values(["effective_date", "fuel", "_auth"],
-                           ascending=[True, True, False], kind="stable")
-             .drop_duplicates(subset=["effective_date", "fuel"], keep="first")
-             .drop(columns="_auth"))
+    doe = dedupe_authoritative_labels(doe)
 
     # Pivot to wide: one row per date, gasoline_delta / diesel_delta / ...
     wide = doe.pivot_table(index="effective_date", columns="fuel", values="y_delta", aggfunc="first")
@@ -169,7 +166,7 @@ def main() -> None:
                          gw_cols] = np.nan
 
     wide = wide.sort_values("effective_date").reset_index(drop=True)
-    wide.to_csv(PROC / "weekly_panel.csv", index=False)
+    atomic_write_csv(wide, PROC / "weekly_panel.csv")
     print(f"Wrote {PROC / 'weekly_panel.csv'}: {wide.shape}")
     print(wide.head())
 

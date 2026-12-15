@@ -10,7 +10,8 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
-import requests
+
+from security import atomic_write_csv, safe_get
 
 ROOT = Path(__file__).resolve().parents[1]
 URL = (
@@ -35,7 +36,13 @@ WANTED = [
 
 
 def main() -> None:
-    r = requests.get(URL, timeout=120)
+    r = safe_get(
+        URL,
+        timeout=120,
+        allowed_hosts=("thedocs.worldbank.org",),
+        allow_http=False,
+        max_bytes=50 * 1024 * 1024,
+    )
     r.raise_for_status()
     xls = pd.ExcelFile(BytesIO(r.content))
     df = pd.read_excel(xls, sheet_name="Monthly Prices", header=4)
@@ -58,8 +65,7 @@ def main() -> None:
         if c != "month":
             out[c] = pd.to_numeric(out[c], errors="coerce")
 
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    out.to_csv(OUT, index=False)
+    atomic_write_csv(out, OUT)
     print(f"Wrote {OUT}: {len(out)} months, {len(out.columns)-1} series, {out['month'].min().date()} -> {out['month'].max().date()}")
 
 

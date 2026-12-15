@@ -1,0 +1,18 @@
+[theme]
+base = "dark"
+primaryColor = "#d4a94e"
+backgroundColor = "#0b0c0f"
+secondaryBackgroundColor = "#14161b"
+textColor = "#e8e6e3"
+linkColor = "#e0b85c"
+borderColor = "#26292f"
+codeTextColor = "#d8d4c8"
+codeBackgroundColor = "#14161b"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'IBM Plex Mono':https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap"
+baseRadius = "10px"
+buttonRadius = "8px"
+paddingTop = "1.75rem"
+paddingBottom = "2.5rem"
+linkUnderline = false

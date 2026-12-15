@@ -63,9 +63,22 @@ class _Tee:
             st.flush()
 
 
+STEP_TIMEOUT_S = 600
+
+
 def _git(*args: str) -> int:
-    return subprocess.call(["git", *args], cwd=ROOT,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        res = subprocess.run(
+            ["git", *args],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+            check=False,
+        )
+        return res.returncode
+    except subprocess.TimeoutExpired:
+        return 1
 
 
 def _union_csv(rel: str) -> None:
@@ -125,8 +138,15 @@ def push_data() -> int:
     _git("reset", "--soft", "origin/master")
     for rel in APPEND_CSVS:
         _union_csv(rel)
-    if subprocess.call([str(PY), "src/build_panel.py"], cwd=ROOT) != 0:
-        print("panel rebuild after merge failed", file=sys.stderr)
+    try:
+        build_res = subprocess.run(
+            [str(PY), "src/build_panel.py"], cwd=ROOT, timeout=STEP_TIMEOUT_S, check=False
+        )
+        if build_res.returncode != 0:
+            print("panel rebuild after merge failed", file=sys.stderr)
+            return 1
+    except subprocess.TimeoutExpired:
+        print("panel rebuild after merge timed out", file=sys.stderr)
         return 1
     _git("add", "data/")
     if _git("diff", "--cached", "--quiet") == 0:
@@ -165,32 +185,43 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-push", action="store_true",
                     help="skip the automatic git commit/push of data/")
+    ap.add_argument("--fail-if-locked", action="store_true",
+                    help="exit non-zero if another update is already running")
     args = ap.parse_args()
 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
-    log = LOG_FILE.open("a", encoding="utf-8")
-    log.write(f"\n{'=' * 60}\nweekly_update {datetime.now():%Y-%m-%d %H:%M:%S}\n")
-    log.flush()
-    sys.stdout = _Tee(sys.__stdout__, log)
-    sys.stderr = _Tee(sys.__stderr__, log)
-
-    if not _acquire_lock():
-        print("another weekly_update is already running — exiting")
-        return 0
-    try:
-        return _run(args)
-    finally:
+    with LOG_FILE.open("a", encoding="utf-8") as log:
+        log.write(f"\n{'=' * 60}\nweekly_update {datetime.now():%Y-%m-%d %H:%M:%S}\n")
+        log.flush()
+        orig_out, orig_err = sys.stdout, sys.stderr
+        sys.stdout = _Tee(sys.__stdout__, log)
+        sys.stderr = _Tee(sys.__stderr__, log)
         try:
-            LOCK_FILE.unlink()
-        except OSError:
-            pass
+            if not _acquire_lock():
+                print("another weekly_update is already running — exiting")
+                return 2 if args.fail_if_locked else 0
+            try:
+                return _run(args)
+            finally:
+                try:
+                    LOCK_FILE.unlink()
+                except OSError:
+                    pass
+        finally:
+            sys.stdout = orig_out
+            sys.stderr = orig_err
 
 
 def _run(args) -> int:
     failed = []
     for step in STEPS:
         print(f"\n=== {' '.join(step)} ===")
-        rc = subprocess.call([str(PY), *step], cwd=ROOT)
+        try:
+            res = subprocess.run([str(PY), *step], cwd=ROOT, timeout=STEP_TIMEOUT_S, check=False)
+            rc = res.returncode
+        except subprocess.TimeoutExpired:
+            print(f"step timed out ({STEP_TIMEOUT_S}s): {step}", file=sys.stderr)
+            rc = 124
         if rc != 0:
             print(f"step failed ({rc}): {step}", file=sys.stderr)
             failed.append(" ".join(step))

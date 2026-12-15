@@ -22,23 +22,29 @@ import json
 import re
 import sys
 import time
-import urllib.parse
 from pathlib import Path
 
 import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-from fetch_news_gap import extract_deltas_news, effective_date  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fetch_news_gap import effective_date, extract_deltas_news  # noqa: E402
+from security import (  # noqa: E402
+    DEFAULT_USER_AGENT,
+    atomic_write_csv,
+    safe_get,
+    url_cache_slug,
+    validate_public_url,
+)
 
 LABELS = ROOT / "data" / "raw" / "doe_adjustments.csv"
 CACHE = ROOT / "data" / "raw" / "doe_press_cache"
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                    "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
+UA = {"User-Agent": DEFAULT_USER_AGENT}
 GN_RSS = ("https://news.google.com/rss/search?q=site%3Adoe.gov.ph+"
           "(fuel+OR+gasoline+OR+diesel+OR+%22price+adjustment%22)&hl=en-PH&gl=PH&ceid=PH:en")
 SLEEP = 1.5
+DOE_HOSTS = ("doe.gov.ph",)
 
 FUEL_WORDS = re.compile(r"fuel|gasoline|diesel|kerosene|oil|price", re.I)
 PRICE_WORDS = re.compile(r"rollback|roll back|price adjustment|fuel price|"
@@ -50,19 +56,35 @@ def discover_rss(days_query: str = "") -> list[dict]:
     q = GN_RSS + days_query
     r = None
     for attempt in range(3):
-        r = requests.get(q, timeout=30, headers=UA)
+        r = safe_get(
+            q,
+            timeout=30,
+            headers=UA,
+            allowed_hosts=("news.google.com",),
+            allow_http=False,
+        )
         if r.status_code != 429:
             break
         time.sleep(20 * (attempt + 1))
+    assert r is not None
     r.raise_for_status()
     out = []
     for item in re.findall(r"<item>(.*?)</item>", r.text, re.S):
-        title = ihtml.unescape(re.search(r"<title>(.*?)</title>", item, re.S).group(1))
-        link = re.search(r"<link>(.*?)</link>", item, re.S).group(1)
+        title_m = re.search(r"<title>(.*?)</title>", item, re.S)
+        link_m = re.search(r"<link>(.*?)</link>", item, re.S)
+        if not (title_m and link_m):
+            continue
+        title = ihtml.unescape(title_m.group(1))
+        link = link_m.group(1).strip()
         pub = re.search(r"<pubDate>(.*?)</pubDate>", item, re.S)
         src = re.search(r'<source url="([^"]+)"', item)
-        if src and "doe.gov.ph" not in src.group(1):
-            continue
+        if src:
+            try:
+                validate_public_url(
+                    src.group(1), allowed_hosts=DOE_HOSTS, allow_http=True, resolve_dns=False
+                )
+            except ValueError:
+                continue
         out.append({"title": title, "gn_url": link,
                     "pubDate": pub.group(1) if pub else "", "url": ""})
     return out
@@ -75,10 +97,24 @@ def resolve_gn_url(gn_url: str) -> str | None:
     Returns None on failure — Google changes this frequently.
     """
     try:
-        r = requests.get(gn_url, timeout=30, headers=UA, allow_redirects=True)
-        if "doe.gov.ph" in r.url:
-            return r.url
-        art = gn_url.split("/articles/")[1].split("?")[0]
+        safe_gn = validate_public_url(
+            gn_url, allowed_hosts=("news.google.com",), allow_http=False, resolve_dns=False
+        )
+        r = safe_get(
+            safe_gn,
+            timeout=30,
+            headers=UA,
+            allowed_hosts=("news.google.com",),
+            redirect_allowed_hosts=("news.google.com", "doe.gov.ph"),
+            allow_http=True,
+        )
+        try:
+            return validate_public_url(r.url, allowed_hosts=DOE_HOSTS, allow_http=True)
+        except ValueError:
+            pass
+        if "/articles/" not in safe_gn:
+            return None
+        art = safe_gn.split("/articles/")[1].split("?")[0]
         sg = re.search(r'data-n-a-sg="([^"]+)"', r.text)
         ts = re.search(r'data-n-a-ts="([^"]+)"', r.text)
         if not (sg and ts):
@@ -92,24 +128,29 @@ def resolve_gn_url(gn_url: str) -> str | None:
         freq = json.dumps([[["Fbv4je", json.dumps(inner), None, "generic"]]])
         rr = requests.post(
             "https://news.google.com/_/DotsSplashUi/data/batchexecute",
-            params={"rpcids": "Fbv4je"}, headers={**UA, "Content-Type":
-            "application/x-www-form-urlencoded;charset=UTF-8"},
-            data={"f.req": freq}, timeout=30)
+            params={"rpcids": "Fbv4je"},
+            headers={**UA, "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8"},
+            data={"f.req": freq},
+            timeout=30,
+            allow_redirects=False,
+        )
         for u in re.findall(r'https?://[^"\\\]]+', rr.text):
-            if "doe.gov.ph" in u:
-                return u
-    except requests.RequestException:
+            try:
+                return validate_public_url(u, allowed_hosts=DOE_HOSTS, allow_http=True)
+            except ValueError:
+                continue
+    except (requests.RequestException, ValueError):
         return None
     return None
 
 
 def article_text(url: str) -> str:
     """Fetch (or read cached) plain text of a DOE press-release page."""
-    slug = re.sub(r"[^A-Za-z0-9]+", "_", url.rstrip("/").split("/")[-1])[:80]
-    cache = CACHE / f"{slug}.txt"
+    safe_url = validate_public_url(url, allowed_hosts=DOE_HOSTS, allow_http=True, resolve_dns=False)
+    cache = CACHE / f"{url_cache_slug(safe_url)}.txt"
     if cache.exists():
         return cache.read_text(encoding="utf-8", errors="replace")
-    r = requests.get(url, timeout=30, headers=UA)
+    r = safe_get(safe_url, timeout=30, headers=UA, allowed_hosts=DOE_HOSTS, allow_http=True)
     r.raise_for_status()
     raw = re.sub(r"<script.*?</script>|<style.*?</style>", "", r.text, flags=re.S)
     text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", raw))
@@ -185,20 +226,24 @@ def append_labels(rows: list[dict], eff: pd.Timestamp, source: str) -> int:
     """Append to doe_adjustments.csv, skipping dates/fuels already present (DOE wins)."""
     existing = pd.read_csv(LABELS) if LABELS.exists() else pd.DataFrame(
         columns=["effective_date", "fuel", "delta_php_l", "source_pdf"])
-    have = set(zip(existing["effective_date"], existing["fuel"]))
-    added = 0
-    needs_header = (not LABELS.exists()) or LABELS.stat().st_size == 0
-    with LABELS.open("a", encoding="utf-8") as f:
-        if needs_header:
-            f.write("effective_date,fuel,delta_php_l,source_pdf\n")
-        for r in rows:
-            key = (str(eff.date()), r["fuel"])
-            if key in have:
-                continue
-            f.write(f"{eff.date()},{r['fuel']},{r['delta']:.2f},{source}\n")
-            have.add(key)
-            added += 1
-    return added
+    have = set(zip(existing["effective_date"].astype(str), existing["fuel"].astype(str)))
+    new_rows = []
+    for r in rows:
+        key = (str(eff.date()), str(r["fuel"]))
+        if key in have:
+            continue
+        new_rows.append({
+            "effective_date": str(eff.date()),
+            "fuel": r["fuel"],
+            "delta_php_l": round(float(r["delta"]), 2),
+            "source_pdf": source,
+        })
+        have.add(key)
+    if not new_rows:
+        return 0
+    merged = pd.concat([existing, pd.DataFrame(new_rows)], ignore_index=True)
+    atomic_write_csv(merged, LABELS, sanitize=True)
+    return len(new_rows)
 
 
 def main() -> int:
@@ -209,11 +254,16 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.url:
-        rows, eff = article_rows(args.url)
-        if not rows or eff is None:
-            print("no deltas/date parsed from", args.url)
+        try:
+            safe_url = validate_public_url(args.url, allowed_hosts=DOE_HOSTS, allow_http=True)
+        except ValueError as exc:
+            print(f"invalid --url (must be doe.gov.ph): {exc}")
             return 1
-        n = append_labels(rows, eff, f"press:{args.url.split('/')[-1][:40]}")
+        rows, eff = article_rows(safe_url)
+        if not rows or eff is None:
+            print("no deltas/date parsed from", safe_url)
+            return 1
+        n = append_labels(rows, eff, f"press:{safe_url.split('/')[-1][:40]}")
         print(f"added {n} label rows effective {eff.date()}")
         return 0
 

@@ -162,7 +162,6 @@ def walk_forward(
     if feature_cols is None:
         feature_cols = [c for c in df.columns if c not in ("effective_date",) and not c.startswith("y_")]
     results, rows = [], []
-    dates = df["effective_date"]
     for i in range(min_train, len(df)):
         train = df.iloc[:i]
         test = df.iloc[i : i + 1]
@@ -198,15 +197,6 @@ class ExperimentResult:
     models: dict = field(default_factory=dict)   # name -> metrics dict
     dm_vs_baselines: dict = field(default_factory=dict)  # model -> {baseline: (stat,p)}
     leakage: dict = field(default_factory=dict)
-
-
-def evaluate_predictions(name: str, res: ExperimentResult, df_eval: pd.DataFrame,
-                         feat_cols: list[str]) -> None:
-    yt = df_eval["y_true"].values
-    yp = df_eval["y_pred"].values
-    mag = magnitude_metrics(yt, yp)
-    d = direction_metrics(yt, yp)
-    res.models[name] = {**mag, **d}
 
 
 def run_experiment(

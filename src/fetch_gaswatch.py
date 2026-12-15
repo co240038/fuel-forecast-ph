@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 try:
@@ -25,21 +26,25 @@ except Exception:
     pass
 
 import pandas as pd
-import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from fetch_market import extract_labels, write_labels  # noqa: E402
+from security import atomic_write_csv, safe_get, validate_public_url  # noqa: E402
 
 BASE = "https://gaswatchph.com"
-UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 Chrome/126.0 Safari/537.36"}
 OUT = ROOT / "data" / "raw" / "gaswatch_prices.csv"
 
 
 def _get(url: str, timeout: int = 30) -> str:
-    r = requests.get(url, headers=UA, timeout=timeout)
+    r = safe_get(
+        url,
+        timeout=timeout,
+        allowed_hosts=("gaswatchph.com",),
+        allow_http=False,
+        max_bytes=5 * 1024 * 1024,
+    )
     r.raise_for_status()
     return r.text
 
@@ -50,10 +55,13 @@ def fetch_data_js() -> str | None:
     try:
         home = _get(BASE + "/")
         m = re.search(r'src=["\']([^"\']*js/data\.js[^"\']*)', home)
-        url = BASE + "/" + m.group(1).lstrip("/") if m else BASE + "/js/data.js"
+        candidate = urllib.parse.urljoin(BASE + "/", m.group(1)) if m else BASE + "/js/data.js"
+        url = validate_public_url(
+            candidate, allowed_hosts=("gaswatchph.com",), allow_http=False
+        )
         return _get(url)
     except Exception as e:
-        print(f"gaswatch fetch failed: {e}")
+        print(f"gaswatch fetch failed: {type(e).__name__}: {e}")
         return None
 
 
@@ -145,7 +153,7 @@ def main() -> int:
             .reset_index(drop=True))
     else:
         merged = new[cols]
-    merged.to_csv(OUT, index=False)
+    atomic_write_csv(merged, OUT, sanitize=True)
     weeks = sorted(new["week"].unique())
     print(f"wrote {OUT}: {len(merged)} rows, weeks {weeks[0]}..{weeks[-1]}")
 
