@@ -630,9 +630,9 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-12-01,diesel,-2.1,manual:fuelprice.ph measured WoW change (216 cities)
 2026-12-01,gasoline,-3.11,manual:fuelprice.ph measured WoW change (215 cities)
 2026-12-01,kerosene,-2.89,manual:fuelprice.ph measured WoW change (34 cities)
-2026-12-08,diesel,4.0,newswk:fuelprice.ph
-2026-12-08,gasoline,0.4,newswk:fuelprice.ph
+2026-12-08,diesel,1.3,newswk:fuelprice.ph+philnews.ph
+2026-12-08,gasoline,2.9,newswk:fuelprice.ph+philnews.ph
 2026-12-08,kerosene,4.3,newswk:fuelprice.ph
 2026-12-15,diesel,-4.0,newswk:abs-cbn.com+gmanetwork.com+newsline.ph
 2026-12-15,gasoline,0.2,newswk:abs-cbn.com
-2026-12-15,kerosene,-4.3,newswk:abs-cbn.com+gmanetwork.com
+2026-12-15,kerosene,-4.0,newswk:abs-cbn.com+gmanetwork.com
