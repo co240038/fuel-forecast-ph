@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pandas as pd
+import requests
 
 from security import atomic_write_csv, safe_get
 
@@ -66,6 +67,7 @@ def fetch_series(key: str, code: str, name: str, start: str = "2022-01-01") -> p
                     BASE,
                     params=params,
                     timeout=90,
+                    headers={"User-Agent": requests.utils.default_user_agent()},
                     allowed_hosts=("api.eia.gov",),
                     allow_http=False,
                     allow_redirects=False,

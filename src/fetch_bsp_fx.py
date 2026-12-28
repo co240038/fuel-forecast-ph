@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import requests
 
 from security import atomic_write_csv, safe_get
 
@@ -58,6 +59,7 @@ def main() -> None:
     r = safe_get(
         URL,
         timeout=60,
+        headers={"User-Agent": requests.utils.default_user_agent()},
         allowed_hosts=("bsp.gov.ph",),
         allow_http=False,
         max_bytes=25 * 1024 * 1024,
