@@ -74,7 +74,8 @@ def _market_consensus(mkt: pd.DataFrame | None, forecast_date,
             "low": float(m["est_delta_low"].min()),
             "high": float(m["est_delta_high"].max()),
             "dir": cons_dir, "n_sources": int(n_src),
-            "agreement": float((all_dirs == cons_dir).mean())}
+            "agreement": float((all_dirs == cons_dir).mean()),
+            "rows": m}
 
 
 # Each fuel's model only sees its OWN pump-price signal — a diesel forecast

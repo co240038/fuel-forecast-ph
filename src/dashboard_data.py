@@ -18,6 +18,7 @@ import pandas as pd
 import requests
 
 from security import safe_csv_bytes, safe_get, safe_link_url, validate_public_url
+from predict import _market_consensus
 
 logger = logging.getLogger(__name__)
 
@@ -203,32 +204,38 @@ def market_estimate(
     forecast_date: pd.Timestamp,
     mkt_df: pd.DataFrame | None = None,
 ) -> dict[str, Any] | None:
-    """Consensus market estimate for `fuel` in forecast week `forecast_date`."""
+    """Consensus market estimate for `fuel` in forecast week `forecast_date`.
+
+    Delegates to predict._market_consensus so the card shows the SAME
+    freshness-filtered, outlier-clustered consensus the forecast blend
+    uses — the old min/max-range midpoint let a single mis-parsed estimate
+    flip the displayed direction and the "model differs" tag.
+    """
     mkt = mkt_df if mkt_df is not None else load_market_estimates()
     required = {"forecast_date", "fuel", "est_delta_low", "est_delta_high"}
     if mkt.empty or not required.issubset(mkt.columns):
         return None
-    sub = mkt[(mkt["forecast_date"].astype(str) == str(forecast_date.date())) & (mkt["fuel"] == fuel)].copy()
-    sub["est_delta_low"] = pd.to_numeric(sub["est_delta_low"], errors="coerce")
-    sub["est_delta_high"] = pd.to_numeric(sub["est_delta_high"], errors="coerce")
-    sub = sub.dropna(subset=["est_delta_low", "est_delta_high"])
-    if sub.empty:
+    cons = _market_consensus(mkt, pd.Timestamp(forecast_date), fuel)
+    if cons is None:
         return None
-    lo, hi = float(sub["est_delta_low"].min()), float(sub["est_delta_high"].max())
-    src = sub.iloc[0]
-    mid = (lo + hi) / 2.0
-    direction = "rollback" if mid < -0.05 else "hike" if mid > 0.05 else "flat"
+    rows = cons.get("rows")
+    if rows is None or rows.empty:
+        return None
+    src = rows.iloc[0]
     raw_quote = src.get("quote", "")
     quote = "" if pd.isna(raw_quote) else str(raw_quote).strip()
     raw_source = src.get("source", "")
     source = "" if pd.isna(raw_source) else str(raw_source).strip()
     return {
-        "low": lo,
-        "high": hi,
-        "dir": direction,
+        "low": cons["low"],
+        "high": cons["high"],
+        "dir": cons["dir"],
+        "mid": cons["mid"],
+        "n_sources": cons["n_sources"],
+        "agreement": cons["agreement"],
         "source": source,
         "quote": quote,
-        "links": extract_source_links(sub),
+        "links": extract_source_links(rows),
     }
 
 

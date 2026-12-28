@@ -253,14 +253,15 @@ st.html(
   .mkt-agree.yes { color: #a1d9ad; border: 1px solid rgba(110,160,120,0.45); background: rgba(110,160,120,0.12); }
   .mkt-agree.no  { color: #f0c97d; border: 1px solid rgba(214,154,90,0.45); background: rgba(214,154,90,0.12); }
 
-  /* Quote expanders */
+  /* Quote expanders — the "…" continues the quote inline; expanding reveals
+     only the remainder of the text, not the whole quote again */
   details.quote-exp summary {
-    cursor: pointer; color: #e0b85c; font-style: normal; font-size: 0.7rem;
-    margin-top: 0.25rem; display: inline-block; list-style: none;
+    cursor: pointer; color: #e0b85c; font-size: inherit;
+    display: inline; list-style: none;
   }
   details.quote-exp summary::-webkit-details-marker { display: none; }
   details.quote-exp summary:hover { text-decoration: underline; }
-  details.quote-exp .full-q { margin-top: 0.3rem; color: #c7c1b4; }
+  details.quote-exp .full-q { color: inherit; }
 
   /* Drivers */
   .drivers { margin-top: 1rem; border-top: 1px solid #23262f; padding-top: 0.8rem; }
@@ -436,18 +437,21 @@ def _render_source_links_html(links: list[dict[str, str]], fallback_source: str 
 
 
 def _render_quote_html(quote: str, limit: int = 120) -> str:
-    """Render a concise quote with an accessible native expand toggle for long quotes."""
+    """Render a quote truncated at `limit` chars. Expanding reveals only the
+    remainder — the part that didn't fit — continuing the same quotation
+    instead of repeating the whole quote."""
     clean = quote.strip()
     if not clean:
         return "—"
     if len(clean) <= limit:
         return f"“{safe_html_text(clean)}”"
-    short = safe_html_text(clean[:limit].rstrip()) + "…"
-    full = safe_html_text(clean)
+    short = safe_html_text(clean[:limit].rstrip())
+    rest = safe_html_text(clean[limit:].lstrip())
     return (
-        f"“{short}”"
-        f'<details class="quote-exp"><summary>Read full quote</summary>'
-        f'<div class="full-q">“{full}”</div></details>'
+        f"“{short}"
+        f'<details class="quote-exp"><summary title="Show rest of quote">…</summary>'
+        f'<span class="full-q"> {rest}</span></details>'
+        f"”"
     )
 
 
