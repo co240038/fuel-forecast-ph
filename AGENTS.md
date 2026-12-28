@@ -91,13 +91,21 @@ been rebuilt in >4 days, i.e. both automation paths are dead.
   Freshness guard: only rows with `published` within 5 days before the
   adjustment count (filters actuals-reports misassigned to the week);
   legacy rows without `published` are kept (they only exist for past
-  weeks). `fetch_market.py` now writes `published` (article pubDate) on
+  weeks). Estimates are clustered before aggregating: outlets track the
+  same MOPS data so genuine estimates sit within ~₱0.50 — the largest
+  cluster wins and lone outliers (usually mis-parsed sentences, e.g. last
+  week's actuals quoted as context) are excluded from mid/low/high and
+  n_sources, while `agreement` is still scored against ALL rows so a
+  genuinely split street stays visible. `fetch_market.py` now writes `published` (article pubDate) on
   every new estimate row.
 - **`newswk:*` labels**: `fetch_market.py` also extracts point adjustments
   reported in news (announcements + post-effective-day reports) into
   `doe_adjustments.csv` — this fills weeks before DOE posts official PDFs
   (~2-3 week lag). `build_panel.py` prefers non-`newswk:` rows on conflict;
-  official sources overwrite stopgaps automatically.
+  official sources overwrite stopgaps automatically. `write_labels` refuses
+  (and purges) `newswk:` rows whose `effective_date` is in the future —
+  labels are actuals, so a future date is always a forecast sentence
+  mis-parsed as an actual (e.g. Monday articles about Tuesday's move).
 - **GasWatch PH** (`src/fetch_gaswatch.py`): community fuel-price tracker,
   kept as its OWN dataset — `data/raw/gaswatch_prices.csv` (long format:
   week, scope=metro_avg|brand, brand, fuel=diesel|unleaded, price_php_l)

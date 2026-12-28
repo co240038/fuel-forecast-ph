@@ -685,9 +685,23 @@ def write_labels(cands: list[dict]) -> int:
     source_pdf='newswk:...' and lose to any authoritative (DOE PDF/press/CMS)
     row for the same key (enforced in build_panel and here on rewrite).
     """
+    today = pd.Timestamp.now().normalize()
+    # labels record ACTUAL adjustments — purge any future-dated newswk rows
+    # left by forecast sentences mis-parsed as actuals
+    if LABELS.exists():
+        prev = pd.read_csv(LABELS, parse_dates=["effective_date"])
+        is_nw_prev = prev["source_pdf"].astype(str).str.startswith("newswk:")
+        stale = is_nw_prev & (prev["effective_date"] > today)
+        if stale.any():
+            atomic_write_csv(prev[~stale], LABELS)
     if not cands:
         return 0
     df = pd.DataFrame(cands)
+    # same guard on the write path: a future effective_date is always a
+    # forecast mis-parsed as an actual (e.g. Monday articles about Tuesday)
+    df = df[df["effective_date"] <= today]
+    if df.empty:
+        return 0
     # market consensus per (forecast_date, fuel) — independent evidence used
     # to break ties between disagreeing label clusters
     cons = {}

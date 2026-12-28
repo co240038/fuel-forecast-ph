@@ -54,15 +54,27 @@ def _market_consensus(mkt: pd.DataFrame | None, forecast_date,
         m = m[gap.isna() | gap.between(0, 5)]
         if m.empty:
             return None
+    all_mids = ((m["est_delta_low"] + m["est_delta_high"]) / 2).astype(float)
+    all_dirs = all_mids.map(lambda v: direction_label(float(v)))
+    # Outlets track the same MOPS data, so genuine estimates cluster within
+    # ~₱0.50; a lone mid farther out is usually a mis-parsed sentence (e.g.
+    # last week's actuals quoted as context). Consensus = largest cluster.
+    overall_med = float(all_mids.median())
+    best_key, best_m = None, None
+    for v in all_mids.unique():
+        cl = m[(all_mids - v).abs() <= 0.5]
+        key = (len(cl), -abs(float(v) - overall_med))
+        if best_key is None or key > best_key:
+            best_key, best_m = key, cl
+    m = best_m
     mids = ((m["est_delta_low"] + m["est_delta_high"]) / 2).astype(float)
     cons_dir = direction_label(float(mids.median()))
-    dirs = mids.map(lambda v: direction_label(float(v)))
     n_src = m["source"].astype(str).str.split(":").str[0].nunique()
     return {"mid": float(mids.median()),
             "low": float(m["est_delta_low"].min()),
             "high": float(m["est_delta_high"].max()),
             "dir": cons_dir, "n_sources": int(n_src),
-            "agreement": float((dirs == cons_dir).mean())}
+            "agreement": float((all_dirs == cons_dir).mean())}
 
 
 # Each fuel's model only sees its OWN pump-price signal — a diesel forecast
