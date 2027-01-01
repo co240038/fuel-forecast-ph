@@ -636,9 +636,9 @@ effective_date,fuel,delta_php_l,source_pdf
 2026-12-15,diesel,-3.3,newswk:fuelprice.ph
 2026-12-15,gasoline,-0.4,newswk:fuelprice.ph
 2026-12-15,kerosene,-2.7,newswk:fuelprice.ph
-2026-12-22,diesel,-0.3,newswk:fuelprice.ph
-2026-12-22,gasoline,-1.2,newswk:fuelprice.ph
-2026-12-22,kerosene,-0.5,newswk:fuelprice.ph
+2026-12-22,diesel,-0.3,newswk:abs-cbn.com+fuelprice.ph
+2026-12-22,gasoline,-1.2,newswk:abs-cbn.com+fuelprice.ph
+2026-12-22,kerosene,-0.5,newswk:abs-cbn.com+fuelprice.ph
 2026-12-29,diesel,-0.37,newswk:fuelprice.ph+gmanetwork.com+sunstar.com.ph
 2026-12-29,gasoline,1.12,newswk:fuelprice.ph+gmanetwork.com
 2026-12-29,kerosene,-0.5,newswk:fuelprice.ph+gmanetwork.com+sunstar.com.ph
